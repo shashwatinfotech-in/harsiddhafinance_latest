@@ -1,8 +1,5 @@
-import { create } from "zustand";
-import { fiscalYearOf, isoToday } from "./finance";
-
-// Simple store without zustand dep — fallback to a tiny pub/sub
 import { useEffect, useState } from "react";
+import { fiscalYearOf, isoToday } from "./finance";
 
 const CURRENT = fiscalYearOf(isoToday());
 export const FISCAL_YEARS = [CURRENT - 2, CURRENT - 1, CURRENT, CURRENT + 1];
@@ -31,6 +28,3 @@ export function useFiscalYear() {
 export function fiscalYearRange(fy: number): { start: string; end: string } {
   return { start: `${fy}-04-01`, end: `${fy + 1}-03-31` };
 }
-
-// suppress unused
-void create;
