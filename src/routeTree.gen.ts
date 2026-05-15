@@ -9,38 +9,166 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as RokadMelRouteImport } from './routes/rokad-mel'
+import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as LoansRouteImport } from './routes/loans'
+import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LoansNewRouteImport } from './routes/loans.new'
+import { Route as LoansLoanIdRouteImport } from './routes/loans.$loanId'
 
+const RokadMelRoute = RokadMelRouteImport.update({
+  id: '/rokad-mel',
+  path: '/rokad-mel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoansRoute = LoansRouteImport.update({
+  id: '/loans',
+  path: '/loans',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomersRoute = CustomersRouteImport.update({
+  id: '/customers',
+  path: '/customers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoansNewRoute = LoansNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => LoansRoute,
+} as any)
+const LoansLoanIdRoute = LoansLoanIdRouteImport.update({
+  id: '/$loanId',
+  path: '/$loanId',
+  getParentRoute: () => LoansRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/customers': typeof CustomersRoute
+  '/loans': typeof LoansRouteWithChildren
+  '/login': typeof LoginRoute
+  '/reports': typeof ReportsRoute
+  '/rokad-mel': typeof RokadMelRoute
+  '/loans/$loanId': typeof LoansLoanIdRoute
+  '/loans/new': typeof LoansNewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/customers': typeof CustomersRoute
+  '/loans': typeof LoansRouteWithChildren
+  '/login': typeof LoginRoute
+  '/reports': typeof ReportsRoute
+  '/rokad-mel': typeof RokadMelRoute
+  '/loans/$loanId': typeof LoansLoanIdRoute
+  '/loans/new': typeof LoansNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/customers': typeof CustomersRoute
+  '/loans': typeof LoansRouteWithChildren
+  '/login': typeof LoginRoute
+  '/reports': typeof ReportsRoute
+  '/rokad-mel': typeof RokadMelRoute
+  '/loans/$loanId': typeof LoansLoanIdRoute
+  '/loans/new': typeof LoansNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/customers'
+    | '/loans'
+    | '/login'
+    | '/reports'
+    | '/rokad-mel'
+    | '/loans/$loanId'
+    | '/loans/new'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/customers'
+    | '/loans'
+    | '/login'
+    | '/reports'
+    | '/rokad-mel'
+    | '/loans/$loanId'
+    | '/loans/new'
+  id:
+    | '__root__'
+    | '/'
+    | '/customers'
+    | '/loans'
+    | '/login'
+    | '/reports'
+    | '/rokad-mel'
+    | '/loans/$loanId'
+    | '/loans/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CustomersRoute: typeof CustomersRoute
+  LoansRoute: typeof LoansRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  ReportsRoute: typeof ReportsRoute
+  RokadMelRoute: typeof RokadMelRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/rokad-mel': {
+      id: '/rokad-mel'
+      path: '/rokad-mel'
+      fullPath: '/rokad-mel'
+      preLoaderRoute: typeof RokadMelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/loans': {
+      id: '/loans'
+      path: '/loans'
+      fullPath: '/loans'
+      preLoaderRoute: typeof LoansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customers': {
+      id: '/customers'
+      path: '/customers'
+      fullPath: '/customers'
+      preLoaderRoute: typeof CustomersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -48,22 +176,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/loans/new': {
+      id: '/loans/new'
+      path: '/new'
+      fullPath: '/loans/new'
+      preLoaderRoute: typeof LoansNewRouteImport
+      parentRoute: typeof LoansRoute
+    }
+    '/loans/$loanId': {
+      id: '/loans/$loanId'
+      path: '/$loanId'
+      fullPath: '/loans/$loanId'
+      preLoaderRoute: typeof LoansLoanIdRouteImport
+      parentRoute: typeof LoansRoute
+    }
   }
 }
 
+interface LoansRouteChildren {
+  LoansLoanIdRoute: typeof LoansLoanIdRoute
+  LoansNewRoute: typeof LoansNewRoute
+}
+
+const LoansRouteChildren: LoansRouteChildren = {
+  LoansLoanIdRoute: LoansLoanIdRoute,
+  LoansNewRoute: LoansNewRoute,
+}
+
+const LoansRouteWithChildren = LoansRoute._addFileChildren(LoansRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CustomersRoute: CustomersRoute,
+  LoansRoute: LoansRouteWithChildren,
+  LoginRoute: LoginRoute,
+  ReportsRoute: ReportsRoute,
+  RokadMelRoute: RokadMelRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
