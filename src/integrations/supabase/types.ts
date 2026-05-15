@@ -14,7 +14,142 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      customers: {
+        Row: {
+          created_at: string
+          full_name_en: string
+          full_name_gu: string | null
+          id: string
+          phone_number: string | null
+          physical_address: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          full_name_en: string
+          full_name_gu?: string | null
+          id?: string
+          phone_number?: string | null
+          physical_address?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          full_name_en?: string
+          full_name_gu?: string | null
+          id?: string
+          phone_number?: string | null
+          physical_address?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ledger_entries: {
+        Row: {
+          created_at: string
+          entry_flow_type: string
+          id: string
+          loan_id: string
+          muddal_paid_credit: number
+          notes: string | null
+          receipt_form12_no: string | null
+          total_received: number | null
+          transaction_date: string
+          vyaj_paid_credit: number
+        }
+        Insert: {
+          created_at?: string
+          entry_flow_type: string
+          id?: string
+          loan_id: string
+          muddal_paid_credit?: number
+          notes?: string | null
+          receipt_form12_no?: string | null
+          total_received?: number | null
+          transaction_date: string
+          vyaj_paid_credit?: number
+        }
+        Update: {
+          created_at?: string
+          entry_flow_type?: string
+          id?: string
+          loan_id?: string
+          muddal_paid_credit?: number
+          notes?: string | null
+          receipt_form12_no?: string | null
+          total_received?: number | null
+          transaction_date?: string
+          vyaj_paid_credit?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ledger_entries_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loans: {
+        Row: {
+          bill_no: string
+          calculation_basis: string
+          collateral_dagina_details: string | null
+          created_at: string
+          custom_interest_rate: number
+          customer_id: string
+          id: string
+          ledger_folio_no: string | null
+          loan_category: string
+          loan_date: string
+          loan_status: string
+          principal_muddal: number
+          tenure_value: number
+          updated_at: string
+        }
+        Insert: {
+          bill_no: string
+          calculation_basis: string
+          collateral_dagina_details?: string | null
+          created_at?: string
+          custom_interest_rate: number
+          customer_id: string
+          id?: string
+          ledger_folio_no?: string | null
+          loan_category?: string
+          loan_date: string
+          loan_status?: string
+          principal_muddal: number
+          tenure_value?: number
+          updated_at?: string
+        }
+        Update: {
+          bill_no?: string
+          calculation_basis?: string
+          collateral_dagina_details?: string | null
+          created_at?: string
+          custom_interest_rate?: number
+          customer_id?: string
+          id?: string
+          ledger_folio_no?: string | null
+          loan_category?: string
+          loan_date?: string
+          loan_status?: string
+          principal_muddal?: number
+          tenure_value?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loans_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
