@@ -133,7 +133,7 @@ def get_capital_transactions(db: Session, page: int = 1, per_page: int = 10, sta
 
     total = query.count()
     offset = (page - 1) * per_page
-    results = query.order_by(CapitalTransaction.created_at.desc()).offset(offset).limit(per_page).all()
+    results = query.order_by(CapitalTransaction.created_at.desc(), CapitalTransaction.transaction_id.desc()).offset(offset).limit(per_page).all()
 
     transactions_list = []
     for tx, full_name in results:

@@ -100,7 +100,7 @@ export function PaymentCollectionPage() {
               type="text"
               value={loanId}
               onChange={(e) => setLoanId(e.target.value)}
-              placeholder="{t('payments.placeholders.enterLoanId')}"
+              placeholder={t('payments.placeholders.enterLoanId')}
               className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background"
             />
             <p className="text-xs text-muted-foreground mt-1">{t('payments.helpers.autocomplete')}</p>
@@ -236,7 +236,7 @@ export function PaymentCollectionPage() {
                   value={formData.remarks || ''}
                   onChange={(e) => setFormData({...formData, remarks: e.target.value})}
                   className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background disabled:opacity-50"
-                  placeholder="{t('payments.placeholders.remarks')}"
+                  placeholder={t('payments.placeholders.remarks')}
                 />
               </div>
             </div>

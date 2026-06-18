@@ -113,3 +113,71 @@ body {
 .animate-slide-in-left {
   animation: slide-in-left 0.3s ease-out;
 }
+
+/* ===== GUJARATI TYPOGRAPHY SCALING PASS (+3px) ===== */
+
+/* 1. Global Tailwind Utility Class Scaling */
+.text-xs { 
+  font-size: 15px !important; 
+  line-height: 1.4 !important; 
+} /* Was 12px -> 15px */
+
+.text-sm { 
+  font-size: 17px !important; 
+  line-height: 1.5 !important; 
+} /* Was 14px -> 17px */
+
+.text-base { 
+  font-size: 19px !important; 
+  line-height: 1.5 !important; 
+} /* Was 16px -> 19px */
+
+/* 2. Global Element Adjustments (Catch-all for forms & tables without utility classes) */
+input:not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl),
+select:not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl),
+textarea:not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl),
+label:not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl) {
+  font-size: 17px !important;
+}
+
+td:not(.text-xs):not(.text-sm):not(.text-base):not(.text-lg):not(.text-xl) {
+  font-size: 17px !important;
+}
+
+th:not(.text-xs):not(.text-sm):not(.text-base):not(.text-lg):not(.text-xl) {
+  font-size: 17px !important;
+}
+
+/* 3. Table Readability Enhancements */
+td {
+  font-weight: 500 !important;
+  padding-top: 1.1rem !important;
+  padding-bottom: 1.1rem !important;
+}
+
+th {
+  font-weight: 600 !important;
+  padding-top: 0.8rem !important;
+  padding-bottom: 0.8rem !important;
+}
+
+/* 4. Status Badges */
+.status-badge {
+  font-size: 15px !important;
+  padding: 0.25rem 0.75rem !important;
+  line-height: 1.2 !important;
+}
+
+/* 5. Placeholder Adjustments */
+::placeholder {
+  font-size: 17px !important;
+}
+
+/* 6. Protect KPI Cards and Main Headings */
+/* text-lg, text-xl, text-2xl, text-3xl, text-4xl remain untouched */
+h1 {
+  font-size: 1.75rem !important; /* 28px */
+}
+h2 {
+  font-size: 1.5rem !important; /* 24px */
+}

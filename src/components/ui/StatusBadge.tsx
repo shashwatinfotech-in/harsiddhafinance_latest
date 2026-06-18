@@ -30,7 +30,7 @@ export function StatusBadge({ status }: StatusBadgeProps) {
   };
 
   return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getBadgeStyle(status)}`}>
+    <span className={`status-badge inline-flex items-center rounded-full font-medium border ${getBadgeStyle(status)}`}>
       {getLabel(status)}
     </span>
   );

@@ -331,7 +331,7 @@ export function CustomerProfilePage() {
                     <input 
                       type="text" 
                       className="flex-1 px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary"
-                      placeholder="{t('customers.profile.addCommentPlaceholder')}"
+                      placeholder={t('customers.profile.addCommentPlaceholder')}
                       value={newComment}
                       onChange={e => setNewComment(e.target.value)}
                     />

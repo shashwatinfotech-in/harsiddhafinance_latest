@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base
-from app.routers import customer, auth, users, loan, capital, dashboard
-from app.models import user, customer as customer_model, loan as loan_model, capital as capital_model
+from app.routers import customer, auth, users, loan, capital, dashboard, settings
+from app.models import user, customer as customer_model, loan as loan_model, capital as capital_model, settings as settings_model
 
 # Create all database tables based on SQLAlchemy models
 Base.metadata.create_all(bind=engine)
@@ -35,6 +35,7 @@ app.include_router(customer.router)
 app.include_router(loan.router)
 app.include_router(capital.router)
 app.include_router(dashboard.router)
+app.include_router(settings.router)
 
 @app.get("/")
 def read_root():

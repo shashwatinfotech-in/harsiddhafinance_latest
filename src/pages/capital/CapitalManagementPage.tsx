@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCapital, getCapitalTransactions, addCapital, removeCapital } from '@/services/capital.service';
 import type { CapitalResponse, CapitalTransactionResponse } from '@/contracts/capital.contract';
-import { formatCurrency, formatDate, getSelectedFYDates } from '@/utils/format';
+import { formatCurrency, formatDate, formatDateTime, getSelectedFYDates } from '@/utils/format';
 import { toast } from 'sonner';
 import { 
   PiggyBank, 
@@ -49,7 +49,13 @@ export function CapitalManagementPage() {
       const { startDate, endDate } = selectedFYDates;
       // Fetch latest 20 transactions within range
       const transData = await getCapitalTransactions(1, 20, startDate, endDate);
-      setTransactions(transData.transactions);
+      const sortedTransactions = [...transData.transactions].sort((a, b) => {
+        const timeA = new Date(a.created_at).getTime();
+        const timeB = new Date(b.created_at).getTime();
+        if (timeA !== timeB) return timeB - timeA;
+        return b.transaction_id - a.transaction_id;
+      });
+      setTransactions(sortedTransactions);
     } catch (error) {
       console.error("Failed to fetch capital data", error);
     } finally {
@@ -66,8 +72,11 @@ export function CapitalManagementPage() {
     if (!amount) return;
     setIsSubmitting(true);
     try {
-      // Parse dates relative to user's time zone for request payload
-      const ISOdate = new Date(date).toISOString();
+      // Parse dates relative to user's time zone for request payload and append current time
+      const selectedDate = new Date(date);
+      const now = new Date();
+      selectedDate.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+      const ISOdate = selectedDate.toISOString();
       await addCapital({ amount: Number(amount), date: ISOdate, remarks });
       toast.success(t('common.success'));
       setIsAddModalOpen(false);
@@ -87,7 +96,11 @@ export function CapitalManagementPage() {
     if (!amount) return;
     setIsSubmitting(true);
     try {
-      const ISOdate = new Date(date).toISOString();
+      // Parse dates relative to user's time zone for request payload and append current time
+      const selectedDate = new Date(date);
+      const now = new Date();
+      selectedDate.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+      const ISOdate = selectedDate.toISOString();
       await removeCapital({ amount: Number(amount), date: ISOdate, remarks });
       toast.success(t('common.success'));
       setIsRemoveModalOpen(false);
@@ -212,7 +225,7 @@ export function CapitalManagementPage() {
               ) : (
                 transactions.map((tx) => (
                   <tr key={tx.transaction_id} className="hover:bg-muted/50 transition-colors">
-                    <td className="px-6 py-4 text-foreground">{formatDate(tx.created_at)}</td>
+                    <td className="px-6 py-4 text-foreground">{formatDateTime(tx.created_at)}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
                         tx.transaction_type === 'CAPITAL_ADD' || tx.transaction_type === 'PAYMENT_COLLECTION' 

@@ -66,7 +66,8 @@ export function CustomerListPage() {
     return customers.filter(c => 
       (c.customer_name && c.customer_name.toLowerCase().includes(lowerSearch)) ||
       (c.customer_code && c.customer_code.toLowerCase().includes(lowerSearch)) ||
-      (c.mobile && c.mobile.includes(lowerSearch))
+      (c.mobile && c.mobile.includes(lowerSearch)) ||
+      (c.total_outstanding != null && c.total_outstanding.toString().includes(lowerSearch))
     );
   }, [customers, searchTerm]);
 
@@ -166,7 +167,7 @@ export function CustomerListPage() {
             </div>
             <input
               type="text"
-              placeholder="{t('customers.searchPlaceholder')}"
+              placeholder={t('customers.searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="block w-full pl-10 pr-3 py-2 border border-input rounded-md leading-5 bg-background focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary sm:text-sm"
@@ -181,10 +182,8 @@ export function CustomerListPage() {
                 <th className="px-6 py-3">{t('customers.customerCode')}</th>
                 <th className="px-6 py-3">{t('customers.customerName')}</th>
                 <th className="px-6 py-3">{t('customers.mobile')}</th>
-                <th className="px-6 py-3">{t('customers.email')}</th>
                 <th className="px-6 py-3 text-right">{t('customers.loansCount')}</th>
-                <th className="px-6 py-3 text-right">{t('customers.outstandingAmount')}</th>
-                <th className="px-6 py-3">{t('customers.createdDate')}</th>
+                <th className="px-6 py-3 text-right">{t('dashboard.totalOutstanding')} (₹)</th>
                 <th className="px-6 py-3 text-center">{t("customers.status")}</th>
                 <th className="px-6 py-3 text-right">{t('common.actions')}</th>
               </tr>
@@ -192,7 +191,7 @@ export function CustomerListPage() {
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-6 py-8 text-center text-muted-foreground">
                     <div className="flex justify-center items-center gap-2">
                        <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
                        {t('common.loading')}
@@ -201,7 +200,7 @@ export function CustomerListPage() {
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-8 text-center text-rose-500 flex flex-col items-center">
+                  <td colSpan={7} className="px-6 py-8 text-center text-rose-500 flex flex-col items-center">
                     <ShieldAlert className="w-8 h-8 mb-2 opacity-80" />
                     <p>{error}</p>
                     <button onClick={fetchCustomers} className="mt-2 text-sm text-primary hover:underline">Retry</button>
@@ -209,12 +208,12 @@ export function CustomerListPage() {
                 </tr>
               ) : filteredCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-12 text-center">
+                  <td colSpan={7} className="px-6 py-12 text-center">
                     <div className="flex flex-col items-center justify-center">
-                      <div className="p-4 bg-muted rounded-full mb-3">
-                        <Users className="w-8 h-8 text-muted-foreground" />
-                      </div>
-                      <p className="text-foreground font-medium">No customers found. Click Add Customer to create your first customer.</p>
+                       <div className="p-4 bg-muted rounded-full mb-3">
+                         <Users className="w-8 h-8 text-muted-foreground" />
+                       </div>
+                       <p className="text-foreground font-medium">No customers found. Click Add Customer to create your first customer.</p>
                     </div>
                   </td>
                 </tr>
@@ -225,12 +224,10 @@ export function CustomerListPage() {
                       <td className="px-6 py-4 font-medium text-primary">{customer.customer_code}</td>
                       <td className="px-6 py-4 text-foreground">{customer.customer_name}</td>
                       <td className="px-6 py-4 text-foreground">{customer.mobile}</td>
-                      <td className="px-6 py-4 text-foreground">{customer.email || '-'}</td>
                       <td className="px-6 py-4 text-right text-foreground">{customer.loan_count ?? 0}</td>
                       <td className="px-6 py-4 text-right font-medium text-amber-600">
                         {customer.total_outstanding != null ? formatCurrency(customer.total_outstanding) : '₹0'}
                       </td>
-                      <td className="px-6 py-4 text-foreground">{formatDate(customer.created_at)}</td>
                       <td className="px-6 py-4 text-center">
                          {/* @ts-ignore - is_active is coming from real API now even if contract might miss it, wait we should update the contract! I'll assume is_active exists */}
                         <span className={`px-2 py-1 text-xs rounded-full font-medium ${(customer as any).is_active === false ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>

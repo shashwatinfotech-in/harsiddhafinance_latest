@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getLoans, createLoan } from '@/services/loan.service';
 import { getCustomers } from '@/services/customer.service';
+import { getSettings } from '@/services/setting.service';
 import type { LoanResponse, CreateLoanRequest } from '@/contracts/loan.contract';
 import type { CustomerResponse } from '@/contracts/customer.contract';
 import { Search, Plus, Eye, ShieldAlert } from 'lucide-react';
@@ -20,6 +21,7 @@ export function LoanListPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   
+  const [defaultInterestRate, setDefaultInterestRate] = useState('15');
   const [isAddModalOpen, setIsAddModalOpen] = useState(searchParams.get('add') === 'true');
   const [formData, setFormData] = useState({
     customer_id: '',
@@ -67,6 +69,23 @@ export function LoanListPage() {
   useEffect(() => {
     getCustomers(1, 1000).then(res => setCustomers(res.customers)).catch(console.error);
   }, []);
+
+  useEffect(() => {
+    getSettings().then(data => {
+      if (data && data.DEFAULT_INTEREST_RATE) {
+        const rate = parseFloat(data.DEFAULT_INTEREST_RATE);
+        if (!isNaN(rate) && rate >= 0) {
+          setDefaultInterestRate(data.DEFAULT_INTEREST_RATE);
+        }
+      }
+    }).catch(err => console.error("Failed to load settings default interest rate", err));
+  }, []);
+
+  useEffect(() => {
+    if (isAddModalOpen && !formData.annual_interest_rate) {
+      setFormData(prev => ({ ...prev, annual_interest_rate: defaultInterestRate }));
+    }
+  }, [isAddModalOpen, defaultInterestRate]);
 
   const filteredLoans = loans.filter(loan => {
     const searchLower = searchTerm.toLowerCase();
@@ -116,6 +135,15 @@ export function LoanListPage() {
       await createLoan(payload);
       toast.success('Loan created successfully');
       setIsAddModalOpen(false);
+      setFormData({
+        customer_id: '',
+        principal_amount: '',
+        annual_interest_rate: defaultInterestRate,
+        duration_months: '',
+        loan_date: new Date().toISOString().split('T')[0],
+        tentative_return_date: '',
+        remarks: ''
+      });
       
       // Remove ?add=true from URL
       searchParams.delete('add');
@@ -149,7 +177,7 @@ export function LoanListPage() {
             </div>
             <input
               type="text"
-              placeholder="{t('loans.search')}"
+              placeholder={t('loans.search')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="block w-full pl-10 pr-3 py-2 border border-input rounded-md leading-5 bg-background focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary sm:text-sm"
@@ -162,15 +190,12 @@ export function LoanListPage() {
             <thead className="bg-muted text-muted-foreground uppercase text-xs font-semibold">
               <tr>
                 <th className="px-6 py-3">{t('loans.loanNumber')}</th>
-                <th className="px-6 py-3">Customer Code</th>
                 <th className="px-6 py-3">{t('loans.customer')}</th>
                 <th className="px-6 py-3 text-right">{t("loans.principalAmount")}</th>
-                <th className="px-6 py-3 text-right">{t("loans.currentPrincipal")}</th>
+                <th className="px-6 py-3 text-right">{t('loans.interestRate')}</th>
                 <th className="px-6 py-3 text-right">{t("loans.interestTillToday")}</th>
                 <th className="px-6 py-3 text-right">{t('loans.outstanding')}</th>
-                <th className="px-6 py-3">{t('loans.loanDate')}</th>
-                <th className="px-6 py-3">{t("loans.returnDate")}</th>
-                <th className="px-6 py-3">{t('loans.status')}</th>
+                <th className="px-6 py-3 text-center">{t('loans.status')}</th>
                 <th className="px-6 py-3 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
@@ -202,17 +227,14 @@ export function LoanListPage() {
                 filteredLoans.map((loan) => (
                   <tr key={loan.loan_id} className="hover:bg-muted/50 transition-colors">
                     <td className="px-6 py-4 font-medium text-primary">{loan.loan_number}</td>
-                    <td className="px-6 py-4 text-foreground">{loan.customer_code}</td>
                     <td className="px-6 py-4 text-foreground">{loan.customer_name}</td>
                     <td className="px-6 py-4 text-right text-foreground">{formatCurrency(loan.principal_amount)}</td>
-                    <td className="px-6 py-4 text-right text-foreground">{formatCurrency(loan.current_principal_amount)}</td>
+                    <td className="px-6 py-4 text-right text-foreground">{loan.annual_interest_rate}%</td>
                     <td className="px-6 py-4 text-right text-rose-600">{formatCurrency(loan.interest_till_today)}</td>
                     <td className="px-6 py-4 text-right font-medium text-amber-600">
                       {formatCurrency(loan.outstanding)}
                     </td>
-                    <td className="px-6 py-4 text-foreground">{formatDate(loan.loan_date)}</td>
-                    <td className="px-6 py-4 text-foreground">{formatDate(loan.tentative_return_date)}</td>
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-4 text-center">
                       <StatusBadge status={loan.status} />
                     </td>
                     <td className="px-6 py-4 text-right">
@@ -260,7 +282,7 @@ export function LoanListPage() {
                   <input required type="number" min="1" step="0.01" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.principal_amount} onChange={e => setFormData({...formData, principal_amount: e.target.value})} />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Interest Rate (%) <span className="text-rose-500">*</span></label>
+                  <label className="text-sm font-medium">{t('loans.interestRate')} <span className="text-rose-500">*</span></label>
                   <input required type="number" min="0" max="100" step="0.01" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.annual_interest_rate} onChange={e => setFormData({...formData, annual_interest_rate: e.target.value})} />
                 </div>
               </div>
