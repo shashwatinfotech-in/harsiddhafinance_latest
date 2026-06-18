@@ -1,0 +1,288 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getLoans, createLoan } from '@/services/loan.service';
+import { getCustomers } from '@/services/customer.service';
+import type { LoanResponse, CreateLoanRequest } from '@/contracts/loan.contract';
+import type { CustomerResponse } from '@/contracts/customer.contract';
+import { Search, Plus, Eye, ShieldAlert } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { formatCurrency, formatDate } from '@/utils/format';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { toast } from 'sonner';
+
+export function LoanListPage() {
+  const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  
+  const [loans, setLoans] = useState<LoanResponse[]>([]);
+  const [customers, setCustomers] = useState<CustomerResponse[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  
+  const [isAddModalOpen, setIsAddModalOpen] = useState(searchParams.get('add') === 'true');
+  const [formData, setFormData] = useState({
+    customer_id: '',
+    principal_amount: '',
+    annual_interest_rate: '',
+    duration_months: '',
+    loan_date: new Date().toISOString().split('T')[0],
+    tentative_return_date: '',
+    remarks: ''
+  });
+
+  const fetchLoans = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await getLoans(0, 1000);
+      setLoans(response.loans);
+    } catch (err: any) {
+      console.error("Failed to fetch loans", err);
+      setError(err.message || "Failed to load loans");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLoans();
+    getCustomers(1, 1000).then(res => setCustomers(res.customers)).catch(console.error);
+  }, []);
+
+  const filteredLoans = loans.filter(loan => {
+    const searchLower = searchTerm.toLowerCase();
+    return (
+      loan.loan_number.toLowerCase().includes(searchLower) ||
+      loan.customer_name.toLowerCase().includes(searchLower)
+    );
+  });
+
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.customer_id) {
+      toast.error('Customer is required');
+      return;
+    }
+    if (parseFloat(formData.principal_amount) <= 0) {
+      toast.error('Principal must be greater than 0');
+      return;
+    }
+    if (parseFloat(formData.annual_interest_rate) <= 0) {
+      toast.error('Interest rate must be greater than 0');
+      return;
+    }
+    if (parseInt(formData.duration_months) <= 0) {
+      toast.error('Duration must be greater than 0');
+      return;
+    }
+    if (!formData.loan_date) {
+      toast.error('Loan date is required');
+      return;
+    }
+    if (!formData.tentative_return_date) {
+      toast.error('Return date is required');
+      return;
+    }
+
+    try {
+      const payload: CreateLoanRequest = {
+        customer_id: parseInt(formData.customer_id),
+        principal_amount: parseFloat(formData.principal_amount),
+        annual_interest_rate: parseFloat(formData.annual_interest_rate),
+        duration_months: parseInt(formData.duration_months),
+        loan_date: new Date(formData.loan_date).toISOString(),
+        tentative_return_date: new Date(formData.tentative_return_date).toISOString(),
+        remarks: formData.remarks || undefined
+      };
+      await createLoan(payload);
+      toast.success('Loan created successfully');
+      setIsAddModalOpen(false);
+      
+      // Remove ?add=true from URL
+      searchParams.delete('add');
+      setSearchParams(searchParams);
+      
+      fetchLoans();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to create loan');
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <h1 className="text-2xl font-bold text-foreground">{t('loans.title')}</h1>
+        <button 
+          onClick={() => setIsAddModalOpen(true)}
+          className="flex items-center px-4 py-2 bg-primary text-primary-foreground rounded-md shadow-sm hover:bg-primary/90 transition-colors"
+        >
+          <Plus className="w-5 h-5 mr-2" />
+          {t('loans.addLoan')}
+        </button>
+      </div>
+
+      <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
+        {/* Filters Area */}
+        <div className="p-4 border-b border-border bg-muted/20 flex flex-wrap gap-4 items-center">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <Search className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <input
+              type="text"
+              placeholder="{t('loans.search')}"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="block w-full pl-10 pr-3 py-2 border border-input rounded-md leading-5 bg-background focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary sm:text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-muted text-muted-foreground uppercase text-xs font-semibold">
+              <tr>
+                <th className="px-6 py-3">{t('loans.loanNumber')}</th>
+                <th className="px-6 py-3">Customer Code</th>
+                <th className="px-6 py-3">{t('loans.customer')}</th>
+                <th className="px-6 py-3 text-right">{t("loans.principalAmount")}</th>
+                <th className="px-6 py-3 text-right">{t("loans.currentPrincipal")}</th>
+                <th className="px-6 py-3 text-right">{t("loans.interestTillToday")}</th>
+                <th className="px-6 py-3 text-right">{t('loans.outstanding')}</th>
+                <th className="px-6 py-3">{t('loans.loanDate')}</th>
+                <th className="px-6 py-3">{t("loans.returnDate")}</th>
+                <th className="px-6 py-3">{t('loans.status')}</th>
+                <th className="px-6 py-3 text-right">{t('common.actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={10} className="px-6 py-8 text-center text-muted-foreground">
+                    <div className="flex justify-center items-center gap-2">
+                       <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                       {t('common.loading')}
+                    </div>
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={10} className="px-6 py-8 text-center text-rose-500 flex flex-col items-center">
+                    <ShieldAlert className="w-8 h-8 mb-2 opacity-80" />
+                    <p>{error}</p>
+                    <button onClick={fetchLoans} className="mt-2 text-sm text-primary hover:underline">Retry</button>
+                  </td>
+                </tr>
+              ) : filteredLoans.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-6 py-12 text-center text-muted-foreground">
+                    {t('loans.noLoans')}
+                  </td>
+                </tr>
+              ) : (
+                filteredLoans.map((loan) => (
+                  <tr key={loan.loan_id} className="hover:bg-muted/50 transition-colors">
+                    <td className="px-6 py-4 font-medium text-primary">{loan.loan_number}</td>
+                    <td className="px-6 py-4 text-foreground">{loan.customer_code}</td>
+                    <td className="px-6 py-4 text-foreground">{loan.customer_name}</td>
+                    <td className="px-6 py-4 text-right text-foreground">{formatCurrency(loan.principal_amount)}</td>
+                    <td className="px-6 py-4 text-right text-foreground">{formatCurrency(loan.current_principal_amount)}</td>
+                    <td className="px-6 py-4 text-right text-rose-600">{formatCurrency(loan.interest_till_today)}</td>
+                    <td className="px-6 py-4 text-right font-medium text-amber-600">
+                      {formatCurrency(loan.outstanding)}
+                    </td>
+                    <td className="px-6 py-4 text-foreground">{formatDate(loan.loan_date)}</td>
+                    <td className="px-6 py-4 text-foreground">{formatDate(loan.tentative_return_date)}</td>
+                    <td className="px-6 py-4">
+                      <StatusBadge status={loan.status} />
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <Link 
+                        to={`/loans/${loan.loan_id}`}
+                        className="inline-flex p-1.5 text-primary hover:bg-primary/10 rounded-md transition-colors"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Add Loan Modal */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in zoom-in duration-200">
+          <div className="bg-card w-full max-w-lg rounded-xl shadow-lg border border-border overflow-hidden">
+            <div className="p-6 border-b border-border flex justify-between items-center">
+              <h2 className="text-xl font-bold">{t('loans.addLoan')}</h2>
+              <button onClick={() => setIsAddModalOpen(false)} className="text-muted-foreground hover:text-foreground">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              </button>
+            </div>
+            <form onSubmit={handleAddSubmit} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">{t('loans.customer')} <span className="text-rose-500">*</span></label>
+                <select required className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary bg-background" value={formData.customer_id} onChange={e => setFormData({...formData, customer_id: e.target.value})}>
+                  <option value="" disabled>
+                    {customers.length === 0 ? "Loading customers..." : "Select Customer"}
+                  </option>
+                  {customers.map(c => (
+                    <option key={c.customer_id} value={c.customer_id}>{c.customer_code} - {c.customer_name} - {c.mobile}</option>
+                  ))}
+                </select>
+                {customers.length === 0 && <p className="text-xs text-muted-foreground">No customers found. Create a customer first.</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">{t('loans.principalAmount')} <span className="text-rose-500">*</span></label>
+                  <input required type="number" min="1" step="0.01" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.principal_amount} onChange={e => setFormData({...formData, principal_amount: e.target.value})} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Interest Rate (%) <span className="text-rose-500">*</span></label>
+                  <input required type="number" min="0" max="100" step="0.01" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.annual_interest_rate} onChange={e => setFormData({...formData, annual_interest_rate: e.target.value})} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Duration (Months) <span className="text-rose-500">*</span></label>
+                  <input required type="number" min="1" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.duration_months} onChange={e => {
+                    const months = e.target.value;
+                    setFormData(prev => {
+                      const newDate = new Date(prev.loan_date);
+                      newDate.setMonth(newDate.getMonth() + parseInt(months || '0'));
+                      return { ...prev, duration_months: months, tentative_return_date: newDate.toISOString().split('T')[0] };
+                    });
+                  }} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">{t('loans.loanDate')} <span className="text-rose-500">*</span></label>
+                  <input required type="date" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.loan_date} onChange={e => setFormData({...formData, loan_date: e.target.value})} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">{t('loans.returnDate')} <span className="text-rose-500">*</span></label>
+                <input required type="date" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.tentative_return_date} onChange={e => setFormData({...formData, tentative_return_date: e.target.value})} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Remarks <span className="text-muted-foreground font-normal">(Optional)</span></label>
+                <textarea className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary min-h-[60px]" value={formData.remarks} onChange={e => setFormData({...formData, remarks: e.target.value})} />
+              </div>
+              <div className="pt-4 flex justify-end gap-3 border-t border-border mt-6">
+                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 border border-input rounded-md hover:bg-muted transition-colors">
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors">
+                  {t('common.save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
