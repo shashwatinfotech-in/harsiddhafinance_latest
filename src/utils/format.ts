@@ -66,9 +66,30 @@ export function getFinancialYears() {
 
   return [
     { value: 'ALL', label: 'All Years', startDate: '', endDate: '' },
-    { value: 'current', label: 'Current FY', startDate: '', endDate: '' },
+    { value: 'current', label: 'Current FY', startDate: `${currentYear}-04-01`, endDate: `${currentYear + 1}-03-31` },
     generateFY(currentYear),
     generateFY(currentYear - 1),
     generateFY(currentYear - 2)
   ];
+}
+
+/**
+ * Helper to get the start and end dates of the active FY from local storage.
+ */
+export function getSelectedFYDates() {
+  const financialYears = getFinancialYears();
+  const selectedValue = localStorage.getItem('hf-financial-year') || 'ALL';
+  const matchedFY = financialYears.find(f => f.value === selectedValue);
+  
+  if (matchedFY) {
+    return {
+      startDate: matchedFY.startDate,
+      endDate: matchedFY.endDate
+    };
+  }
+  
+  return {
+    startDate: '',
+    endDate: ''
+  };
 }

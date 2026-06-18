@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from decimal import Decimal
-from typing import List, Tuple
+from typing import List, Tuple, Optional
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from app.models.loan import Loan
@@ -82,30 +82,87 @@ def create_loan(db: Session, loan_in: LoanCreate, user_id: int) -> LoanResponse:
     if not customer:
         raise HTTPException(status_code=400, detail="Customer not found")
         
-    loan_number = generate_loan_number(db)
-    
-    db_loan = Loan(
-        loan_number=loan_number,
-        customer_id=loan_in.customer_id,
-        principal_amount=loan_in.principal_amount,
-        current_principal_amount=loan_in.principal_amount,
-        annual_interest_rate=loan_in.annual_interest_rate,
-        duration_months=loan_in.duration_months,
-        loan_date=loan_in.loan_date,
-        tentative_return_date=loan_in.tentative_return_date,
-        remarks=loan_in.remarks,
-        status="ACTIVE",
-        created_by=user_id
-    )
-    
-    db.add(db_loan)
-    db.commit()
-    db.refresh(db_loan)
-    
-    return _enrich_loan(db_loan, customer.customer_name, customer.customer_code)
+    from app.models.capital import CapitalMaster, CapitalTransaction
+    from app.services import capital_service
 
-def get_loans(db: Session, skip: int = 0, limit: int = 100) -> Tuple[List[LoanResponse], int]:
+    # Start atomic transaction
+    try:
+        # Lock capital_master row for update to prevent concurrent updates
+        capital = db.query(CapitalMaster).with_for_update().first()
+        if not capital:
+            # Auto-create if missing
+            capital = capital_service.get_or_create_capital_master(db)
+            # Re-lock it after creation
+            capital = db.query(CapitalMaster).with_for_update().first()
+
+        principal = Decimal(str(loan_in.principal_amount))
+        if capital.available_capital < principal:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient available capital. Available: {capital.available_capital}, Required: {principal}"
+            )
+
+        loan_number = generate_loan_number(db)
+        
+        db_loan = Loan(
+            loan_number=loan_number,
+            customer_id=loan_in.customer_id,
+            principal_amount=principal,
+            current_principal_amount=principal,
+            annual_interest_rate=loan_in.annual_interest_rate,
+            duration_months=loan_in.duration_months,
+            loan_date=loan_in.loan_date,
+            tentative_return_date=loan_in.tentative_return_date,
+            remarks=loan_in.remarks,
+            status="ACTIVE",
+            created_by=user_id
+        )
+        
+        db.add(db_loan)
+        db.flush() # Flush to get db_loan.loan_id
+        
+        # Deduct available capital
+        balance_before = capital.available_capital
+        capital.available_capital -= principal
+        balance_after = capital.available_capital
+
+        # Log capital transaction
+        ledger_tx = CapitalTransaction(
+            transaction_type="LOAN_DISBURSEMENT",
+            amount=principal,
+            reference_type="LOAN",
+            reference_id=db_loan.loan_id,
+            balance_before=balance_before,
+            balance_after=balance_after,
+            created_by=user_id,
+            created_at=db_loan.loan_date # Align transaction date with loan date
+        )
+        db.add(ledger_tx)
+        
+        db.commit()
+        db.refresh(db_loan)
+        
+        return _enrich_loan(db_loan, customer.customer_name, customer.customer_code)
+    except Exception as e:
+        db.rollback()
+        if isinstance(e, HTTPException):
+            raise e
+        raise HTTPException(status_code=500, detail=f"Database error during loan creation: {str(e)}")
+
+def get_loans(
+    db: Session, 
+    skip: int = 0, 
+    limit: int = 100,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None
+) -> Tuple[List[LoanResponse], int]:
     query = db.query(Loan, Customer).join(Customer, Loan.customer_id == Customer.customer_id)
+    
+    if start_date:
+        query = query.filter(Loan.loan_date >= start_date)
+    if end_date:
+        query = query.filter(Loan.loan_date <= end_date)
+        
     total = query.count()
     results = query.order_by(Loan.created_at.desc()).offset(skip).limit(limit).all()
     
@@ -177,9 +234,15 @@ def get_dashboard_summary(db: Session) -> DashboardSummaryResponse:
         if loan.loan_date.date() == today:
             loans_given_today += 1
             
+    from app.services import capital_service
+    cap = capital_service.get_capital(db)
+            
     return DashboardSummaryResponse(
         active_loans=active_loans,
         outstanding=outstanding,
         interest_till_today=interest_till_today,
-        loans_given_today=loans_given_today
+        loans_given_today=loans_given_today,
+        total_capital=cap["total_capital"],
+        available_capital=cap["available_capital"],
+        deployed_capital=cap["capital_deployed"]
     )

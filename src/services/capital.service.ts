@@ -1,3 +1,4 @@
+import { apiRequest } from './api';
 import type { 
   CapitalResponse, 
   CapitalTransactionListResponse, 
@@ -6,28 +7,35 @@ import type {
 } from '@/contracts/capital.contract';
 
 export async function getCapital(): Promise<CapitalResponse> {
-  // TODO: GET /api/capital — FastAPI integration
-  return {
-    capital_id: 0,
-    total_capital: 0,
-    available_capital: 0,
-    capital_deployed: 0,
-    created_by: 0,
-    created_at: ''
-  };
+  return apiRequest<CapitalResponse>('/capital');
 }
 
 export async function addCapital(data: AddCapitalRequest): Promise<CapitalResponse> {
-  // TODO: POST /api/capital/add — FastAPI integration
-  return {} as CapitalResponse;
+  return apiRequest<CapitalResponse>('/capital/add', {
+    method: 'POST',
+    body: data,
+  });
 }
 
 export async function removeCapital(data: RemoveCapitalRequest): Promise<CapitalResponse> {
-  // TODO: POST /api/capital/remove — FastAPI integration
-  return {} as CapitalResponse;
+  return apiRequest<CapitalResponse>('/capital/withdraw', {
+    method: 'POST',
+    body: data,
+  });
 }
 
-export async function getCapitalTransactions(page = 1, perPage = 10): Promise<CapitalTransactionListResponse> {
-  // TODO: GET /api/capital/transactions?page={page}&per_page={perPage} — FastAPI integration
-  return { transactions: [], total: 0, page, per_page: perPage };
+export async function getCapitalTransactions(
+  page = 1, 
+  perPage = 10,
+  startDate?: string,
+  endDate?: string
+): Promise<CapitalTransactionListResponse> {
+  let query = `/capital/transactions?page=${page}&per_page=${perPage}`;
+  if (startDate) {
+    query += `&start_date=${startDate}`;
+  }
+  if (endDate) {
+    query += `&end_date=${endDate}`;
+  }
+  return apiRequest<CapitalTransactionListResponse>(query);
 }

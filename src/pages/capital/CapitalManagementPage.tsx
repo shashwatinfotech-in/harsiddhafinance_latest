@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCapital, getCapitalTransactions, addCapital, removeCapital } from '@/services/capital.service';
 import type { CapitalResponse, CapitalTransactionResponse } from '@/contracts/capital.contract';
-import { formatCurrency, formatDate } from '@/utils/format';
+import { formatCurrency, formatDate, getSelectedFYDates } from '@/utils/format';
 import { toast } from 'sonner';
 import { 
   PiggyBank, 
@@ -12,7 +12,7 @@ import {
   MinusCircle
 } from 'lucide-react';
 
-export function CapitalDashboardPage() {
+export function CapitalManagementPage() {
   const { t } = useTranslation();
   const [capital, setCapital] = useState<CapitalResponse | null>(null);
   const [transactions, setTransactions] = useState<CapitalTransactionResponse[]>([]);
@@ -22,8 +22,23 @@ export function CapitalDashboardPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().substring(0, 10));
   const [remarks, setRemarks] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  // Financial Year Filter State
+  const [selectedFYDates, setSelectedFYDates] = useState(getSelectedFYDates);
+
+  // Synchronize with global FY selector
+  useEffect(() => {
+    const handleFYChange = () => {
+      setSelectedFYDates(getSelectedFYDates());
+    };
+    window.addEventListener('financial-year-changed', handleFYChange);
+    return () => {
+      window.removeEventListener('financial-year-changed', handleFYChange);
+    };
+  }, []);
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -31,7 +46,9 @@ export function CapitalDashboardPage() {
       const capData = await getCapital();
       setCapital(capData);
       
-      const transData = await getCapitalTransactions(1, 10);
+      const { startDate, endDate } = selectedFYDates;
+      // Fetch latest 20 transactions within range
+      const transData = await getCapitalTransactions(1, 20, startDate, endDate);
       setTransactions(transData.transactions);
     } catch (error) {
       console.error("Failed to fetch capital data", error);
@@ -42,23 +59,26 @@ export function CapitalDashboardPage() {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [selectedFYDates]);
 
   const handleAddCapital = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount) return;
     setIsSubmitting(true);
     try {
-      await addCapital({ amount: Number(amount), remarks });
+      // Parse dates relative to user's time zone for request payload
+      const ISOdate = new Date(date).toISOString();
+      await addCapital({ amount: Number(amount), date: ISOdate, remarks });
       toast.success(t('common.success'));
       setIsAddModalOpen(false);
       fetchData(); // Refresh
     } catch (error) {
-      toast.error(t('common.error'));
+      toast.error(error instanceof Error ? error.message : t('common.error'));
     } finally {
       setIsSubmitting(false);
       setAmount('');
       setRemarks('');
+      setDate(new Date().toISOString().substring(0, 10));
     }
   };
 
@@ -67,16 +87,18 @@ export function CapitalDashboardPage() {
     if (!amount) return;
     setIsSubmitting(true);
     try {
-      await removeCapital({ amount: Number(amount), remarks });
+      const ISOdate = new Date(date).toISOString();
+      await removeCapital({ amount: Number(amount), date: ISOdate, remarks });
       toast.success(t('common.success'));
       setIsRemoveModalOpen(false);
       fetchData(); // Refresh
     } catch (error) {
-      toast.error(t('common.error'));
+      toast.error(error instanceof Error ? error.message : t('common.error'));
     } finally {
       setIsSubmitting(false);
       setAmount('');
       setRemarks('');
+      setDate(new Date().toISOString().substring(0, 10));
     }
   };
 
@@ -86,14 +108,20 @@ export function CapitalDashboardPage() {
         <h1 className="text-2xl font-bold text-foreground">{t('capital.title')}</h1>
         <div className="flex gap-2">
           <button 
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => {
+              setDate(new Date().toISOString().substring(0, 10));
+              setIsAddModalOpen(true);
+            }}
             className="flex items-center px-4 py-2 bg-emerald-600 text-white rounded-md shadow-sm hover:bg-emerald-700 transition-colors"
           >
             <PlusCircle className="w-4 h-4 mr-2" />
             {t('capital.addCapital')}
           </button>
           <button 
-            onClick={() => setIsRemoveModalOpen(true)}
+            onClick={() => {
+              setDate(new Date().toISOString().substring(0, 10));
+              setIsRemoveModalOpen(true);
+            }}
             className="flex items-center px-4 py-2 bg-rose-600 text-white rounded-md shadow-sm hover:bg-rose-700 transition-colors"
           >
             <MinusCircle className="w-4 h-4 mr-2" />
@@ -152,8 +180,13 @@ export function CapitalDashboardPage() {
 
       {/* Transaction History */}
       <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden mt-8">
-        <div className="p-4 border-b border-border bg-muted/20">
+        <div className="p-4 border-b border-border bg-muted/20 flex justify-between items-center">
           <h2 className="text-lg font-bold text-foreground">{t('capital.transactionHistory')}</h2>
+          {selectedFYDates.startDate && (
+            <span className="text-xs text-muted-foreground font-medium">
+              Range: {formatDate(selectedFYDates.startDate)} to {formatDate(selectedFYDates.endDate)}
+            </span>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm whitespace-nowrap">
@@ -182,7 +215,7 @@ export function CapitalDashboardPage() {
                     <td className="px-6 py-4 text-foreground">{formatDate(tx.created_at)}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                        tx.transaction_type === 'ADD_CAPITAL' || tx.transaction_type === 'FULL_PAYMENT' || tx.transaction_type === 'PARTIAL_PAYMENT' 
+                        tx.transaction_type === 'CAPITAL_ADD' || tx.transaction_type === 'PAYMENT_COLLECTION' 
                         ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
                       }`}>
                         {tx.transaction_type}
@@ -191,7 +224,7 @@ export function CapitalDashboardPage() {
                     <td className="px-6 py-4 text-right font-medium text-foreground">{formatCurrency(tx.amount)}</td>
                     <td className="px-6 py-4 text-right text-muted-foreground">{formatCurrency(tx.balance_before)}</td>
                     <td className="px-6 py-4 text-right text-muted-foreground">{formatCurrency(tx.balance_after)}</td>
-                    <td className="px-6 py-4 text-foreground text-xs">{tx.created_by_name}</td>
+                    <td className="px-6 py-4 text-foreground text-xs">{tx.created_by_name || 'System'}</td>
                   </tr>
                 ))
               )}
@@ -204,32 +237,46 @@ export function CapitalDashboardPage() {
       {(isAddModalOpen || isRemoveModalOpen) && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 animate-fade-in">
           <div className="bg-card rounded-xl shadow-xl w-full max-w-md p-6">
-            <h2 className="text-xl font-bold mb-4 border-b border-border pb-2">
+            <h2 className="text-xl font-bold mb-4 border-b border-border pb-2 text-foreground">
               {isAddModalOpen ? t('capital.addCapital') : t('capital.removeCapital')}
             </h2>
             <form onSubmit={isAddModalOpen ? handleAddCapital : handleRemoveCapital} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">{t('capital.amount')} <span className="text-destructive">*</span></label>
+                <label className="block text-sm font-medium mb-1 text-foreground">{t('capital.amount')} <span className="text-destructive">*</span></label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-muted-foreground">₹</span>
                   <input
                     type="number"
                     required
+                    min="1"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 border border-input rounded-md"
+                    className="w-full pl-8 pr-3 py-2 border border-input rounded-md bg-background text-foreground focus:ring-2 focus:ring-primary/50 outline-none"
                   />
                 </div>
               </div>
+              
               <div>
-                <label className="block text-sm font-medium mb-1">{t('capital.remarks')}</label>
+                <label className="block text-sm font-medium mb-1 text-foreground">{t('capital.date')} <span className="text-destructive">*</span></label>
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-input rounded-md bg-background text-foreground focus:ring-2 focus:ring-primary/50 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1 text-foreground">{t('capital.remarks')}</label>
                 <input
                   type="text"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
-                  className="w-full px-3 py-2 border border-input rounded-md"
+                  className="w-full px-3 py-2 border border-input rounded-md bg-background text-foreground focus:ring-2 focus:ring-primary/50 outline-none"
                 />
               </div>
+              
               <div className="flex justify-end gap-2 pt-4">
                 <button
                   type="button"

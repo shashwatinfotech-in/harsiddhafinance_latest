@@ -78,6 +78,9 @@ export interface DashboardSummaryResponse {
   outstanding: number;
   interest_till_today: number;
   loans_given_today: number;
+  total_capital: number;
+  available_capital: number;
+  deployed_capital: number;
 }
 
 // Response from GET /api/loans/{loan_id}/payment-due

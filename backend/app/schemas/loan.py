@@ -54,3 +54,6 @@ class DashboardSummaryResponse(BaseModel):
     outstanding: Decimal
     interest_till_today: Decimal
     loans_given_today: int
+    total_capital: Decimal
+    available_capital: Decimal
+    deployed_capital: Decimal

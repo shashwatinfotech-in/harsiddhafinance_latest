@@ -4,6 +4,7 @@ from app.models.customer import Customer, CustomerComment
 from app.schemas.customer import CustomerCreate, CustomerUpdate, CustomerCommentCreate
 from typing import List, Optional, Tuple
 from decimal import Decimal
+from datetime import datetime
 
 def generate_customer_code(db: Session) -> str:
     last_customer = db.query(Customer).order_by(desc(Customer.customer_id)).first()
@@ -14,7 +15,13 @@ def generate_customer_code(db: Session) -> str:
     next_id = last_id + 1
     return f"CUST{next_id:05d}"
 
-def get_customers(db: Session, skip: int = 0, limit: int = 100) -> List[Customer]:
+def get_customers(
+    db: Session, 
+    skip: int = 0, 
+    limit: int = 100,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None
+) -> List[Customer]:
     from app.models.loan import Loan
     from sqlalchemy import func, case
     
@@ -24,10 +31,16 @@ def get_customers(db: Session, skip: int = 0, limit: int = 100) -> List[Customer
         func.sum(case((Loan.status.in_(["ACTIVE", "OVERDUE"]), 1), else_=0)).label("active_loan_count"),
         func.coalesce(func.sum(Loan.current_principal_amount), 0).label("total_outstanding"),
         func.coalesce(func.sum(Loan.interest_till_today), 0).label("interest_till_today")
-    ).outerjoin(Loan, Customer.customer_id == Loan.customer_id) \
-     .group_by(Customer.customer_id) \
-     .order_by(desc(Customer.created_at)) \
-     .offset(skip).limit(limit)
+    ).outerjoin(Loan, Customer.customer_id == Loan.customer_id)
+    
+    if start_date:
+        query = query.filter(Customer.created_at >= start_date)
+    if end_date:
+        query = query.filter(Customer.created_at <= end_date)
+        
+    query = query.group_by(Customer.customer_id) \
+      .order_by(desc(Customer.created_at)) \
+      .offset(skip).limit(limit)
 
     results = query.all()
     

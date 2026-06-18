@@ -6,7 +6,7 @@ import type { LoanResponse, CreateLoanRequest } from '@/contracts/loan.contract'
 import type { CustomerResponse } from '@/contracts/customer.contract';
 import { Search, Plus, Eye, ShieldAlert } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { formatCurrency, formatDate } from '@/utils/format';
+import { formatCurrency, formatDate, getSelectedFYDates } from '@/utils/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { toast } from 'sonner';
 
@@ -30,12 +30,27 @@ export function LoanListPage() {
     tentative_return_date: '',
     remarks: ''
   });
+  
+  // Financial Year Filter State
+  const [selectedFYDates, setSelectedFYDates] = useState(getSelectedFYDates);
+
+  // Synchronize with global FY selector
+  useEffect(() => {
+    const handleFYChange = () => {
+      setSelectedFYDates(getSelectedFYDates());
+    };
+    window.addEventListener('financial-year-changed', handleFYChange);
+    return () => {
+      window.removeEventListener('financial-year-changed', handleFYChange);
+    };
+  }, []);
 
   const fetchLoans = async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await getLoans(0, 1000);
+      const { startDate, endDate } = selectedFYDates;
+      const response = await getLoans(0, 1000, startDate, endDate);
       setLoans(response.loans);
     } catch (err: any) {
       console.error("Failed to fetch loans", err);
@@ -47,6 +62,9 @@ export function LoanListPage() {
 
   useEffect(() => {
     fetchLoans();
+  }, [selectedFYDates]);
+
+  useEffect(() => {
     getCustomers(1, 1000).then(res => setCustomers(res.customers)).catch(console.error);
   }, []);
 

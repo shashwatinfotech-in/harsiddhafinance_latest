@@ -12,7 +12,15 @@ export function TopNavbar({ onMenuClick }: TopNavbarProps) {
   const { t } = useTranslation();
   const { language, changeLanguage } = useLanguage();
   const financialYears = getFinancialYears();
-  const [selectedFY, setSelectedFY] = useState(financialYears[1].value); // Default to current FY
+  const [selectedFY, setSelectedFY] = useState(() => {
+    return localStorage.getItem('hf-financial-year') || 'ALL';
+  });
+
+  const handleFYChange = (val: string) => {
+    setSelectedFY(val);
+    localStorage.setItem('hf-financial-year', val);
+    window.dispatchEvent(new Event('financial-year-changed'));
+  };
 
   return (
     <header className="bg-white border-b border-border h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 shadow-sm z-10 flex-shrink-0">
@@ -31,7 +39,7 @@ export function TopNavbar({ onMenuClick }: TopNavbarProps) {
           <span className="text-sm font-medium text-muted-foreground mr-2">{t('common.fy')}:</span>
           <select 
             value={selectedFY}
-            onChange={(e) => setSelectedFY(e.target.value)}
+            onChange={(e) => handleFYChange(e.target.value)}
             className="text-sm border border-input rounded-md px-2 py-1 bg-background focus:outline-none focus:ring-2 focus:ring-primary/50"
           >
             {financialYears.map(fy => (

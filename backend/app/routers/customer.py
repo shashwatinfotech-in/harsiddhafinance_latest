@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 
 from app.dependencies import get_db
 from app.schemas.customer import (
@@ -17,8 +17,40 @@ router = APIRouter(
 )
 
 @router.get("", response_model=ApiResponse[List[CustomerResponse]])
-def get_customers(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    customers = customer_service.get_customers(db, skip=skip, limit=limit)
+def get_customers(
+    skip: int = 0, 
+    limit: int = 100, 
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    from datetime import datetime
+    from typing import Optional
+    
+    start_date_parsed = None
+    end_date_parsed = None
+    
+    if start_date:
+        try:
+            start_date_parsed = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                start_date_parsed = datetime.strptime(start_date, "%Y-%m-%d")
+            except ValueError:
+                pass
+                
+    if end_date:
+        try:
+            end_date_parsed = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                end_date_parsed = datetime.strptime(end_date, "%Y-%m-%d")
+            except ValueError:
+                pass
+
+    customers = customer_service.get_customers(
+        db, skip=skip, limit=limit, start_date=start_date_parsed, end_date=end_date_parsed
+    )
     return ApiResponse(
         success=True,
         message="Customers fetched successfully",

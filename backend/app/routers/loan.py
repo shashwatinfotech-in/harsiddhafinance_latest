@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from app.dependencies import get_db
 from app.schemas.loan import LoanCreate, LoanUpdate, LoanResponse, DashboardSummaryResponse
 from app.services import loan_service
@@ -48,13 +48,41 @@ def get_dashboard_summary(
 def get_loans(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)
 ):
     """
     Get a list of all loans with dynamic fields calculated.
     """
-    loans, total = loan_service.get_loans(db, skip=skip, limit=limit)
+    from datetime import datetime
+    from typing import Optional
+    
+    start_date_parsed = None
+    end_date_parsed = None
+    
+    if start_date:
+        try:
+            start_date_parsed = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                start_date_parsed = datetime.strptime(start_date, "%Y-%m-%d")
+            except ValueError:
+                pass
+                
+    if end_date:
+        try:
+            end_date_parsed = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                end_date_parsed = datetime.strptime(end_date, "%Y-%m-%d")
+            except ValueError:
+                pass
+
+    loans, total = loan_service.get_loans(
+        db, skip=skip, limit=limit, start_date=start_date_parsed, end_date=end_date_parsed
+    )
     return {
         "success": True,
         "message": "Loans retrieved successfully",

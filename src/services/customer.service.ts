@@ -8,11 +8,20 @@ import type {
   AddCommentRequest
 } from '@/contracts/customer.contract';
 
-export async function getCustomers(page = 1, perPage = 10, search?: string): Promise<CustomerListResponse> {
+export async function getCustomers(
+  page = 1, 
+  perPage = 10, 
+  search?: string,
+  startDate?: string,
+  endDate?: string
+): Promise<CustomerListResponse> {
   const queryParams = new URLSearchParams({
     skip: ((page - 1) * perPage).toString(),
     limit: perPage.toString()
   });
+  
+  if (startDate) queryParams.append('start_date', startDate);
+  if (endDate) queryParams.append('end_date', endDate);
   
   const customers = await apiRequest<CustomerResponse[]>(`/customers?${queryParams.toString()}`);
   

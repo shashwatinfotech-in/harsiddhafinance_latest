@@ -4,7 +4,7 @@ import { getCustomers, createCustomer, updateCustomer } from '@/services/custome
 import type { CustomerResponse, CreateCustomerRequest, UpdateCustomerRequest } from '@/contracts/customer.contract';
 import { Search, Plus, Eye, Edit, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatCurrency, formatDate } from '@/utils/format';
+import { formatCurrency, formatDate, getSelectedFYDates } from '@/utils/format';
 import { toast } from 'sonner';
 
 export function CustomerListPage() {
@@ -28,13 +28,24 @@ export function CustomerListPage() {
     address: ''
   });
 
+  const [selectedFYDates, setSelectedFYDates] = useState(getSelectedFYDates);
+
+  useEffect(() => {
+    const handleFYChange = () => {
+      setSelectedFYDates(getSelectedFYDates());
+    };
+    window.addEventListener('financial-year-changed', handleFYChange);
+    return () => {
+      window.removeEventListener('financial-year-changed', handleFYChange);
+    };
+  }, []);
+
   const fetchCustomers = async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await getCustomers(1, 100);
-      // We are fetching all for now, since search is handled frontend. 
-      // If the backend paginates strictly, we might need a search param in the backend later.
+      const { startDate, endDate } = selectedFYDates;
+      const response = await getCustomers(1, 100, undefined, startDate, endDate);
       setCustomers(response.customers);
     } catch (err: any) {
       console.error("Failed to fetch customers", err);
@@ -46,7 +57,7 @@ export function CustomerListPage() {
 
   useEffect(() => {
     fetchCustomers();
-  }, []);
+  }, [selectedFYDates]);
 
   // Frontend filtering
   const filteredCustomers = useMemo(() => {

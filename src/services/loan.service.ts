@@ -7,8 +7,16 @@ import type {
   DashboardSummaryResponse
 } from '@/contracts/loan.contract';
 
-export async function getLoans(skip: number = 0, limit: number = 100): Promise<LoanListResponse> {
-  return apiRequest<LoanListResponse>(`/loans?skip=${skip}&limit=${limit}`);
+export async function getLoans(
+  skip: number = 0, 
+  limit: number = 100,
+  startDate?: string,
+  endDate?: string
+): Promise<LoanListResponse> {
+  let query = `/loans?skip=${skip}&limit=${limit}`;
+  if (startDate) query += `&start_date=${startDate}`;
+  if (endDate) query += `&end_date=${endDate}`;
+  return apiRequest<LoanListResponse>(query);
 }
 
 export async function getLoan(loanId: number): Promise<LoanResponse> {
@@ -33,8 +41,15 @@ export async function getCustomerLoans(customerId: number): Promise<LoanResponse
   return apiRequest<LoanResponse[]>(`/customers/${customerId}/loans`);
 }
 
-export async function getDashboardSummary(): Promise<DashboardSummaryResponse> {
-  return apiRequest<DashboardSummaryResponse>('/loans/dashboard-summary');
+export async function getDashboardSummary(startDate?: string, endDate?: string): Promise<DashboardSummaryResponse> {
+  let query = '/loans/dashboard-summary';
+  const params: string[] = [];
+  if (startDate) params.push(`start_date=${startDate}`);
+  if (endDate) params.push(`end_date=${endDate}`);
+  if (params.length > 0) {
+    query += `?${params.join('&')}`;
+  }
+  return apiRequest<DashboardSummaryResponse>(query);
 }
 
 export async function getPaymentDue(loanId: number): Promise<any> {

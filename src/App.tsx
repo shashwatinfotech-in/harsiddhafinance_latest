@@ -12,7 +12,7 @@ import { CustomerProfilePage } from './pages/customers/CustomerProfilePage';
 import { LoanListPage } from './pages/loans/LoanListPage';
 import { LoanDetailPage } from './pages/loans/LoanDetailPage';
 import { PaymentCollectionPage } from './pages/payments/PaymentCollectionPage';
-import { CapitalDashboardPage } from './pages/capital/CapitalDashboardPage';
+import { CapitalManagementPage } from './pages/capital/CapitalManagementPage';
 import { RokadMelPage } from './pages/rokadmel/RokadMelPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { UserManagementPage } from './pages/users/UserManagementPage';
@@ -43,7 +43,7 @@ export function App() {
             
             <Route path="/payments" element={<PaymentCollectionPage />} />
             
-            <Route path="/capital" element={<CapitalDashboardPage />} />
+            <Route path="/capital" element={<CapitalManagementPage />} />
             
             <Route path="/rokad-mel" element={<RokadMelPage />} />
             

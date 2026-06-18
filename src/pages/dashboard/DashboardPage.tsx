@@ -6,7 +6,7 @@ import { getCustomers } from '@/services/customer.service';
 import type { DashboardStatsResponse, DashboardAlertsResponse, RecentActivityResponse } from '@/contracts/dashboard.contract';
 import type { DashboardSummaryResponse } from '@/contracts/loan.contract';
 import type { CustomerResponse } from '@/contracts/customer.contract';
-import { formatCurrency } from '@/utils/format';
+import { formatCurrency, getSelectedFYDates } from '@/utils/format';
 import { Link } from 'react-router-dom';
 import { 
   PiggyBank, 
@@ -39,15 +39,31 @@ export function DashboardPage() {
   const [liveTotalCustomers, setLiveTotalCustomers] = useState<number>(0);
   const [liveRecentCustomers, setLiveRecentCustomers] = useState<CustomerResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Financial Year Filter State
+  const [selectedFYDates, setSelectedFYDates] = useState(getSelectedFYDates);
+
+  // Synchronize with global FY selector
+  useEffect(() => {
+    const handleFYChange = () => {
+      setSelectedFYDates(getSelectedFYDates());
+    };
+    window.addEventListener('financial-year-changed', handleFYChange);
+    return () => {
+      window.removeEventListener('financial-year-changed', handleFYChange);
+    };
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
+      setIsLoading(true);
       try {
+        const { startDate, endDate } = selectedFYDates;
         const [statsData, alertsData, recentData, loanSummaryData] = await Promise.all([
-          getDashboardStats().catch(() => null),
-          getDashboardAlerts().catch(() => null),
-          getRecentActivity().catch(() => null),
-          getDashboardSummary().catch(() => null)
+          getDashboardStats(startDate, endDate).catch(() => null),
+          getDashboardAlerts(startDate, endDate).catch(() => null),
+          getRecentActivity(startDate, endDate).catch(() => null),
+          getDashboardSummary(startDate, endDate).catch(() => null)
         ]);
         setStats(statsData);
         setAlerts(alertsData);
@@ -60,7 +76,8 @@ export function DashboardPage() {
       }
       
       try {
-        const customersRes = await getCustomers(1, 100);
+        const { startDate, endDate } = selectedFYDates;
+        const customersRes = await getCustomers(1, 100, undefined, startDate, endDate);
         setLiveTotalCustomers(customersRes.total);
         setLiveRecentCustomers(
           customersRes.customers
@@ -76,11 +93,11 @@ export function DashboardPage() {
       }
     };
     fetchData();
-  }, []);
+  }, [selectedFYDates]);
 
   const statCards = [
-    { title: t('dashboard.capitalDeployed'), value: formatCurrency(stats?.capital_deployed), icon: PiggyBank, color: 'text-blue-600', bg: 'bg-blue-100' },
-    { title: t('dashboard.availableCapital'), value: formatCurrency(stats?.available_capital), icon: Wallet, color: 'text-green-600', bg: 'bg-green-100' },
+    { title: t('dashboard.capitalDeployed'), value: formatCurrency(loanSummary?.deployed_capital), icon: PiggyBank, color: 'text-blue-600', bg: 'bg-blue-100' },
+    { title: t('dashboard.availableCapital'), value: formatCurrency(loanSummary?.available_capital), icon: Wallet, color: 'text-green-600', bg: 'bg-green-100' },
     { title: t('dashboard.totalOutstanding'), value: formatCurrency(loanSummary?.outstanding || 0), icon: TrendingUp, color: 'text-amber-600', bg: 'bg-amber-100' },
     { title: t('dashboard.interestTillToday'), value: formatCurrency(loanSummary?.interest_till_today || 0), icon: Percent, color: 'text-purple-600', bg: 'bg-purple-100' },
     { title: t('dashboard.todaysInterest'), value: formatCurrency(stats?.todays_interest), icon: Clock, color: 'text-rose-600', bg: 'bg-rose-100' },
