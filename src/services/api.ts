@@ -41,6 +41,11 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
         throw new Error(`Validation Error: ${validationMsg}`);
       }
       
+      // Handle standard FastAPI HTTPException details
+      if (data?.detail && typeof data.detail === 'string') {
+        throw new Error(data.detail);
+      }
+      
       throw new Error(data?.message || `API Error: ${response.status} ${response.statusText}`);
     }
 

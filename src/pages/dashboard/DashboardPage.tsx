@@ -266,16 +266,16 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {recent?.recent_loans.length === 0 ? (
-                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground text-xs">{t('dashboard.tables.noRecentLoans')}</td></tr>
-                ) : (
-                  recent?.recent_loans.slice(0, 5).map(loan => (
+                {recent?.recent_loans && recent.recent_loans.length > 0 ? (
+                  recent.recent_loans.slice(0, 5).map(loan => (
                     <tr key={loan.loan_id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 font-medium">{loan.loan_number}</td>
                       <td className="px-4 py-2 truncate max-w-[100px]">{loan.customer_name}</td>
                       <td className="px-4 py-2 text-right font-semibold text-indigo-600">{formatCurrency(loan.principal_amount)}</td>
                     </tr>
                   ))
+                ) : (
+                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground text-xs">{t('dashboard.tables.noRecentLoans')}</td></tr>
                 )}
               </tbody>
             </table>
@@ -301,16 +301,16 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {recent?.recent_payments.length === 0 ? (
-                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground text-xs">{t('dashboard.tables.noRecentPayments')}</td></tr>
-                ) : (
-                  recent?.recent_payments.slice(0, 5).map(payment => (
+                {recent?.recent_payments && recent.recent_payments.length > 0 ? (
+                  recent.recent_payments.slice(0, 5).map(payment => (
                     <tr key={payment.payment_id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 font-medium">{payment.loan_number}</td>
                       <td className="px-4 py-2 truncate max-w-[100px]">{payment.customer_name}</td>
                       <td className="px-4 py-2 text-right font-semibold text-emerald-600">{formatCurrency(payment.amount_paid)}</td>
                     </tr>
                   ))
+                ) : (
+                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground text-xs">{t('dashboard.tables.noRecentPayments')}</td></tr>
                 )}
               </tbody>
             </table>
@@ -336,9 +336,7 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {liveRecentCustomers.length === 0 ? (
-                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground text-xs">{t('dashboard.tables.noRecentCustomers')}</td></tr>
-                ) : (
+                {liveRecentCustomers && liveRecentCustomers.length > 0 ? (
                   liveRecentCustomers.map(cust => (
                     <tr key={cust.customer_id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 font-medium">{cust.customer_code}</td>
@@ -346,6 +344,8 @@ export function DashboardPage() {
                       <td className="px-4 py-2 text-muted-foreground">{cust.mobile}</td>
                     </tr>
                   ))
+                ) : (
+                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground text-xs">{t('dashboard.tables.noRecentCustomers')}</td></tr>
                 )}
               </tbody>
             </table>
