@@ -15,7 +15,35 @@ export class APIError extends Error {
 }
 
 export async function apiRequest<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
+  // Validate that endpoint is a relative API path
+  if (typeof endpoint !== 'string') {
+    throw new Error('Endpoint must be a string');
+  }
+
+  // Reject absolute URLs to prevent SSRF and open redirect vulnerabilities
+  if (endpoint.startsWith('http://') || endpoint.startsWith('https://') || endpoint.includes('://')) {
+    throw new Error('Absolute URLs are not allowed');
+  }
+
+  // Reject path traversal attempts
+  if (endpoint.includes('..')) {
+    throw new Error('Path traversal is not allowed');
+  }
+
+  // Build URL securely using the URL constructor
+  const baseStr = API_BASE_URL.endsWith('/') ? API_BASE_URL : `${API_BASE_URL}/`;
+  const pathStr = endpoint.startsWith('/') ? endpoint.slice(1) : endpoint;
+  
+  let url: string;
+  try {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const baseUrl = new URL(baseStr, origin);
+    // The URL constructor inherently encodes path segments where required and parses query params
+    const parsedUrl = new URL(pathStr, baseUrl);
+    url = parsedUrl.toString();
+  } catch (err) {
+    throw new Error('Invalid URL constructed from endpoint');
+  }
   
   // Future JWT Token support can be added here
   const token = localStorage.getItem('token');
@@ -42,7 +70,7 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      console.error(`[API Error Response] ${endpoint}:`, data);
+      console.error('[API Error Response]', endpoint, ':', data);
       
       // Handle FastAPI validation errors (422)
       if (response.status === 422 && data?.detail && Array.isArray(data.detail)) {
@@ -74,7 +102,7 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
       // Silently propagate cancellation
       throw error;
     }
-    console.error(`[API Error] ${endpoint}:`, error);
+    console.error('[API Error]', endpoint, ':', error);
     throw error;
   }
 }
