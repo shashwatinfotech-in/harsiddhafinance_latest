@@ -34,6 +34,13 @@ export function RokadMelDetailsPage() {
   useEffect(() => {
     if (!date) return;
     
+    // Validate date format (YYYY-MM-DD) to prevent CodeQL injection warnings
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      toast.error(t('messages.invalidDate', 'Invalid date format'));
+      navigate('/rokad-mel');
+      return;
+    }
+    
     const fetchData = async () => {
       try {
         const data = await getRokadMel(date);
