@@ -25,6 +25,7 @@ import {
   Eye
 } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { TruncatedText } from '@/components/ui/TruncatedText';
 
 export function CustomerProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -75,7 +76,7 @@ export function CustomerProfilePage() {
     try {
       const customerId = parseInt(id, 10);
       await addCustomerComment(customerId, { comment_text: newComment.trim() });
-      toast.success('Comment added successfully');
+      toast.success(t('messages.commentAddedSuccessfully'));
       setNewComment('');
       // Refresh comments
       const updatedCommentsData = await getCustomerComments(customerId);
@@ -158,10 +159,10 @@ export function CustomerProfilePage() {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center">
               <div className="w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center text-xl font-bold mr-4">
-                {customer.customer_name.charAt(0)}
+                {(customer.first_name || customer.full_name).charAt(0)}
               </div>
               <div>
-                <h2 className="text-xl font-bold text-foreground">{customer.customer_name}</h2>
+                <h2 className="text-xl font-bold text-foreground">{customer.full_name || `${customer.first_name} ${customer.last_name}`}</h2>
                 <p className="text-sm text-muted-foreground">{t('customers.customerCode')}: <span className="font-medium text-foreground">{customer.customer_code}</span></p>
               </div>
             </div>
@@ -174,38 +175,12 @@ export function CustomerProfilePage() {
 
           <div className="space-y-4 flex-1">
             <div className="flex items-start">
-              <Phone className="w-5 h-5 text-muted-foreground mr-3 mt-0.5" />
-              <div>
-                <p className="text-sm text-muted-foreground">{t('customers.mobile')}</p>
-                <p className="font-medium text-foreground">{customer.mobile}</p>
-              </div>
-            </div>
-            <div className="flex items-start">
-              <Mail className="w-5 h-5 text-muted-foreground mr-3 mt-0.5" />
-              <div>
-                <p className="text-sm text-muted-foreground">{t('customers.email')}</p>
-                <p className="font-medium text-foreground">{customer.email || '-'}</p>
-              </div>
-            </div>
-            <div className="flex items-start">
-              <CreditCard className="w-5 h-5 text-muted-foreground mr-3 mt-0.5" />
-              <div>
-                <p className="text-sm text-muted-foreground">{t('customers.aadhaar')}</p>
-                <p className="font-medium text-foreground">{customer.aadhaar_number}</p>
-              </div>
-            </div>
-            <div className="flex items-start">
-              <CreditCard className="w-5 h-5 text-muted-foreground mr-3 mt-0.5" />
-              <div>
-                <p className="text-sm text-muted-foreground">{t('customers.pan')}</p>
-                <p className="font-medium text-foreground">{customer.pan_number || '-'}</p>
-              </div>
-            </div>
-            <div className="flex items-start">
               <MapPin className="w-5 h-5 text-muted-foreground mr-3 mt-0.5" />
-              <div>
+              <div className="w-full overflow-hidden">
                 <p className="text-sm text-muted-foreground">{t('customers.address')}</p>
-                <p className="font-medium text-foreground">{customer.address || '-'}</p>
+                <div className="font-medium text-foreground">
+                  <TruncatedText text={customer.address || '-'} />
+                </div>
               </div>
             </div>
           </div>

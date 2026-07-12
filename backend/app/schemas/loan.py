@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, computed_field
 from typing import Optional, List
 from datetime import datetime
 from decimal import Decimal
@@ -10,7 +10,14 @@ class LoanBase(BaseModel):
     duration_months: int = Field(gt=0, description="Duration must be greater than 0")
     loan_date: datetime
     tentative_return_date: datetime
-    remarks: Optional[str] = None
+    remarks: Optional[str] = Field(None, max_length=500)
+
+    @field_validator('loan_date')
+    @classmethod
+    def validate_loan_date(cls, v: datetime):
+        if v.date() > datetime.now().date():
+            raise ValueError("Loan date cannot be in the future")
+        return v
 
     @field_validator('tentative_return_date')
     @classmethod
@@ -23,7 +30,7 @@ class LoanCreate(LoanBase):
     pass
 
 class LoanUpdate(BaseModel):
-    remarks: Optional[str] = None
+    remarks: Optional[str] = Field(None, max_length=500)
 
 class LoanResponse(LoanBase):
     loan_id: int
@@ -43,8 +50,16 @@ class LoanResponse(LoanBase):
     outstanding: Decimal
     days_running: int
     daily_interest: Decimal
-    customer_name: str
+    first_name: str
+    last_name: str
     customer_code: str
+
+    @computed_field
+    @property
+    def full_name(self) -> str:
+        first = self.first_name or ''
+        last = self.last_name or ''
+        return f"{first} {last}".strip()
 
     class Config:
         from_attributes = True
@@ -53,6 +68,7 @@ class DashboardSummaryResponse(BaseModel):
     active_loans: int
     outstanding: Decimal
     interest_till_today: Decimal
+    todays_interest: Decimal
     loans_given_today: int
     total_capital: Decimal
     available_capital: Decimal

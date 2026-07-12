@@ -6,6 +6,7 @@ from app.models.user import User
 from app.schemas.auth import LoginRequest
 from app.core.security import verify_password, create_access_token
 from app.services.auth_service import get_current_user
+from app.services.audit_log_service import AuditLogService
 
 router = APIRouter(
     prefix="/api/auth",
@@ -17,12 +18,14 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == request.username).first()
     
     if not user:
+        AuditLogService.log_error(db, None, "Authentication", "LOGIN_FAILED", "Failed login attempt", f"Invalid username: {request.username}", 401)
         return JSONResponse(
             status_code=401,
             content={"success": False, "message": "Invalid username or password"}
         )
         
     if not user.is_active:
+        AuditLogService.log_error(db, user, "Authentication", "LOGIN_FAILED", "Failed login attempt (inactive)", "User account is deactivated", 401)
         return JSONResponse(
             status_code=401,
             content={"success": False, "message": "User account is deactivated"}
@@ -30,6 +33,7 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
         
     valid = verify_password(request.password, user.password_hash)
     if not valid:
+        AuditLogService.log_error(db, user, "Authentication", "LOGIN_FAILED", "Failed login attempt", "Invalid password", 401)
         return JSONResponse(
             status_code=401,
             content={"success": False, "message": "Invalid username or password"}
@@ -40,6 +44,8 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
         "username": user.username,
         "role": user.role
     })
+    
+    AuditLogService.log_authentication(db, user, "LOGIN_SUCCESS", "User logged in successfully")
     
     return {
         "success": True,
@@ -73,7 +79,8 @@ def get_me(current_user: User = Depends(get_current_user)):
     }
 
 @router.post("/logout")
-def logout():
+def logout(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    AuditLogService.log_authentication(db, current_user, "LOGOUT", "User logged out")
     return {
         "success": True,
         "message": "Logged out successfully",

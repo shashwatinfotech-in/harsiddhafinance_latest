@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from app.models.capital import CapitalMaster, CapitalTransaction
 from app.models.user import User
+from app.services.audit_log_service import AuditLogService
 
 def get_or_create_capital_master(db: Session) -> CapitalMaster:
     """Ensures capital_master row exists and returns it."""
@@ -21,21 +22,74 @@ def get_or_create_capital_master(db: Session) -> CapitalMaster:
         db.refresh(capital)
     return capital
 
-def get_capital(db: Session) -> dict:
-    """Gets capital info and adds deployed_capital dynamically."""
-    capital = get_or_create_capital_master(db)
-    
-    from app.models.loan import Loan
-    deployed_capital = db.query(func.sum(Loan.current_principal_amount)).\
-        filter(Loan.status.in_(["ACTIVE", "OVERDUE"])).scalar() or Decimal('0.00')
+def validate_capital_consistency(db: Session, raise_exception: bool = True) -> bool:
+    """
+    Validates the accounting equation: Total Capital = Available Capital + Deployed Capital.
+    Also checks for negative available or total capital.
+    Logs an error and optionally raises an exception if a violation is found.
+    """
+    capital = db.query(CapitalMaster).first()
+    if not capital:
+        return True
         
+    from app.services.kpi_service import get_capital_kpi
+    kpi = get_capital_kpi(db)
+    deployed_capital = kpi["capital_deployed"]
+        
+    errors = []
+    if capital.available_capital < 0:
+        errors.append(f"Available capital is negative: {capital.available_capital}")
+    if capital.total_capital < 0:
+        errors.append(f"Total capital is negative: {capital.total_capital}")
+        
+    # Floating point comparison safe margin
+    if abs(capital.available_capital + deployed_capital - capital.total_capital) > Decimal('0.01'):
+        errors.append(
+            f"Accounting mismatch: Available ({capital.available_capital}) + "
+            f"Deployed ({deployed_capital}) != Total ({capital.total_capital})"
+        )
+        
+    if errors:
+        error_msg = "Capital Consistency Violation: " + " | ".join(errors)
+        import logging
+        logging.error(error_msg)
+        
+        # Log to audit logs if possible
+        AuditLogService.log_capital(
+            db=db,
+            user=None,
+            action="CONSISTENCY_ERROR",
+            transaction_id=None,
+            business_date=str(datetime.now(timezone.utc).date()),
+            description=error_msg,
+            old_values={},
+            new_values={}
+        )
+        
+        if raise_exception:
+            raise HTTPException(status_code=500, detail="Transaction rolled back due to capital consistency violation.")
+        return False
+        
+    return True
+
+def get_capital(db: Session) -> dict:
+    """Gets capital info from the shared KPI service."""
+    # Ensure capital_master exists
+    get_or_create_capital_master(db)
+    
+    from app.services.kpi_service import get_capital_kpi
+    kpi = get_capital_kpi(db)
+    
+    capital = db.query(CapitalMaster).first()
+    
     return {
-        "capital_id": capital.capital_id,
-        "total_capital": capital.total_capital,
-        "available_capital": capital.available_capital,
-        "capital_deployed": deployed_capital,
-        "created_by": capital.created_by,
-        "created_at": capital.created_at
+        "capital_id": capital.capital_id if capital else None,
+        "total_capital": kpi["total_capital"],
+        "available_capital": kpi["available_capital"],
+        "capital_deployed": kpi["capital_deployed"],
+        "collections_received": kpi["collections_received"],
+        "created_by": capital.created_by if capital else None,
+        "created_at": capital.created_at if capital else None
     }
 
 def add_capital(db: Session, amount: Decimal, user_id: int, date: Optional[datetime] = None, remarks: Optional[str] = None) -> dict:
@@ -47,7 +101,6 @@ def add_capital(db: Session, amount: Decimal, user_id: int, date: Optional[datet
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be greater than 0")
 
-    # Lock capital_master row for update
     capital = db.query(CapitalMaster).with_for_update().first()
     if not capital:
         capital = CapitalMaster(
@@ -63,7 +116,8 @@ def add_capital(db: Session, amount: Decimal, user_id: int, date: Optional[datet
     capital.available_capital += amount
     balance_after = capital.available_capital
 
-    tx_date = date if date is not None else datetime.now(timezone.utc)
+    created_at = datetime.now(timezone.utc)
+    business_date = date.date() if date else created_at.date()
 
     db_tx = CapitalTransaction(
         transaction_type="CAPITAL_ADD",
@@ -73,9 +127,51 @@ def add_capital(db: Session, amount: Decimal, user_id: int, date: Optional[datet
         balance_before=balance_before,
         balance_after=balance_after,
         created_by=user_id,
-        created_at=tx_date
+        created_at=created_at
     )
     db.add(db_tx)
+    db.flush()
+    
+    # Refresh Rokad Mel for the business date before committing
+    from app.services import rokad_mel_service
+    rokad_mel_service.refresh_business_day(
+        db=db,
+        business_date=business_date,
+        user_id=user_id,
+        source="CAPITAL_ADDITION",
+        commit=False
+    )
+    
+    user = db.query(User).filter(User.user_id == user_id).first()
+    
+    AuditLogService.log_capital(
+        db=db,
+        user=user,
+        action="CAPITAL_ADDED",
+        transaction_id=db_tx.transaction_id,
+        business_date=str(business_date),
+        description=f"Capital increased by {amount}",
+        old_values={"available_capital": float(balance_before), "total_capital": float(balance_before)},
+        new_values={"available_capital": float(balance_after), "total_capital": float(capital.total_capital)}
+    )
+    
+    AuditLogService.log_capital_transaction(
+        db=db,
+        user=user,
+        action="TRANSACTION_CREATED",
+        transaction_id=db_tx.transaction_id,
+        business_date=str(business_date),
+        description=f"Capital transaction created for {amount}",
+        new_values={
+            "transaction_type": "CAPITAL_ADD",
+            "amount": float(amount),
+            "balance_before": float(balance_before),
+            "balance_after": float(balance_after)
+        }
+    )
+    
+    db.flush()
+    validate_capital_consistency(db)
     db.commit()
     db.refresh(capital)
 
@@ -90,7 +186,6 @@ def withdraw_capital(db: Session, amount: Decimal, user_id: int, date: Optional[
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be greater than 0")
 
-    # Lock capital_master row for update
     capital = db.query(CapitalMaster).with_for_update().first()
     if not capital:
         raise HTTPException(status_code=400, detail="Capital master record not found")
@@ -103,7 +198,8 @@ def withdraw_capital(db: Session, amount: Decimal, user_id: int, date: Optional[
     capital.available_capital -= amount
     balance_after = capital.available_capital
 
-    tx_date = date if date is not None else datetime.now(timezone.utc)
+    created_at = datetime.now(timezone.utc)
+    business_date = date.date() if date else created_at.date()
 
     db_tx = CapitalTransaction(
         transaction_type="CAPITAL_WITHDRAW",
@@ -113,9 +209,51 @@ def withdraw_capital(db: Session, amount: Decimal, user_id: int, date: Optional[
         balance_before=balance_before,
         balance_after=balance_after,
         created_by=user_id,
-        created_at=tx_date
+        created_at=created_at
     )
     db.add(db_tx)
+    db.flush()
+    
+    # Refresh Rokad Mel for the business date before committing
+    from app.services import rokad_mel_service
+    rokad_mel_service.refresh_business_day(
+        db=db,
+        business_date=business_date,
+        user_id=user_id,
+        source="CAPITAL_WITHDRAWAL",
+        commit=False
+    )
+    
+    user = db.query(User).filter(User.user_id == user_id).first()
+    
+    AuditLogService.log_capital(
+        db=db,
+        user=user,
+        action="CAPITAL_WITHDRAWN",
+        transaction_id=db_tx.transaction_id,
+        business_date=str(business_date),
+        description=f"Capital decreased by {amount}",
+        old_values={"available_capital": float(balance_before), "total_capital": float(capital.total_capital + amount)},
+        new_values={"available_capital": float(balance_after), "total_capital": float(capital.total_capital)}
+    )
+    
+    AuditLogService.log_capital_transaction(
+        db=db,
+        user=user,
+        action="TRANSACTION_CREATED",
+        transaction_id=db_tx.transaction_id,
+        business_date=str(business_date),
+        description=f"Capital transaction created for {amount}",
+        new_values={
+            "transaction_type": "CAPITAL_WITHDRAW",
+            "amount": float(amount),
+            "balance_before": float(balance_before),
+            "balance_after": float(balance_after)
+        }
+    )
+    
+    db.flush()
+    validate_capital_consistency(db)
     db.commit()
     db.refresh(capital)
 

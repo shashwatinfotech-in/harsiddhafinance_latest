@@ -3,10 +3,21 @@ import { useTranslation } from 'react-i18next';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useState } from 'react';
 import { getFinancialYears } from '@/utils/format';
+import { useMatch } from 'react-router-dom';
 
 interface TopNavbarProps {
   onMenuClick: () => void;
 }
+
+/**
+ * Routes on which the FY selector must be locked.
+ * These are "detail/record" pages where the FY is read-only context.
+ */
+const LOCKED_FY_ROUTES = [
+  '/customers/:id',
+  '/loans/:id',
+  '/payments/:id',
+];
 
 export function TopNavbar({ onMenuClick }: TopNavbarProps) {
   const { t } = useTranslation();
@@ -16,7 +27,33 @@ export function TopNavbar({ onMenuClick }: TopNavbarProps) {
     return localStorage.getItem('hf-financial-year') || 'ALL';
   });
 
+  // Detect if the current route is a detail page where FY should be locked
+  const isCustomerDetail   = !!useMatch('/customers/:id');
+  const isLoanDetail       = !!useMatch('/loans/:id');
+  const isPaymentDetail    = !!useMatch('/payments/:id');
+  const isPaymentPage       = !!useMatch('/payments');
+  const isRokadMelDetail   = !!useMatch('/rokad-mel/:id');
+  const isReportPreview    = !!useMatch('/reports/:id');
+  const isAuditLogDetail   = !!useMatch('/audit-logs/:id');
+  const isUserDetail       = !!useMatch('/users/:id');
+  const isSettingsPage     = !!useMatch('/settings');
+
+  const isFYLocked =
+    isCustomerDetail ||
+    isLoanDetail     ||
+    isPaymentDetail  ||
+    isPaymentPage    ||
+    isRokadMelDetail ||
+    isReportPreview  ||
+    isAuditLogDetail ||
+    isUserDetail     ||
+    isSettingsPage;
+
+  const FY_LOCKED_TOOLTIP =
+    'Financial Year cannot be changed while viewing a record. Return to the list page to change the Financial Year.';
+
   const handleFYChange = (val: string) => {
+    if (isFYLocked) return;
     setSelectedFY(val);
     localStorage.setItem('hf-financial-year', val);
     window.dispatchEvent(new Event('financial-year-changed'));
@@ -35,17 +72,30 @@ export function TopNavbar({ onMenuClick }: TopNavbarProps) {
         </button>
         
         {/* Financial Year Selector */}
-        <div className="hidden sm:flex items-center ml-2">
-          <span className="text-sm font-medium text-muted-foreground mr-2">{t('common.fy')}:</span>
+        <div className="hidden sm:flex items-center ml-2" title={isFYLocked ? FY_LOCKED_TOOLTIP : undefined}>
+          <span className={`text-sm font-medium mr-2 ${isFYLocked ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}>
+            {t('common.fy')}:
+          </span>
           <select 
             value={selectedFY}
             onChange={(e) => handleFYChange(e.target.value)}
-            className="text-sm border border-input rounded-md px-2 py-1 bg-background focus:outline-none focus:ring-2 focus:ring-primary/50"
+            disabled={isFYLocked}
+            title={isFYLocked ? FY_LOCKED_TOOLTIP : undefined}
+            className={`text-sm border border-input rounded-md px-2 py-1 bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 transition-opacity ${
+              isFYLocked
+                ? 'opacity-60 cursor-not-allowed pointer-events-none'
+                : ''
+            }`}
           >
             {financialYears.map(fy => (
               <option key={fy.value} value={fy.value}>{fy.label}</option>
             ))}
           </select>
+          {isFYLocked && (
+            <span className="ml-1.5 text-xs text-muted-foreground/60 select-none" aria-label={FY_LOCKED_TOOLTIP}>
+              🔒
+            </span>
+          )}
         </div>
       </div>
 
@@ -84,3 +134,4 @@ export function TopNavbar({ onMenuClick }: TopNavbarProps) {
     </header>
   );
 }
+

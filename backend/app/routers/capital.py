@@ -6,6 +6,7 @@ from app.dependencies import get_db
 from app.schemas.capital import CapitalMasterResponse, CapitalTransactionListResponse, CapitalOperationRequest
 from app.services import capital_service
 from app.services.auth_service import get_current_user
+from app.utils.date_validators import validate_transaction_date, validate_date_range
 
 router = APIRouter(
     prefix="/api/capital",
@@ -40,19 +41,22 @@ def get_capital_transactions(
     """
     Get capital transactions list, optionally filtered by FY date range.
     """
+    from datetime import timezone
     parsed_start = None
     parsed_end = None
     if start_date:
         try:
             parsed_start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
         except ValueError:
-            parsed_start = datetime.strptime(start_date, "%Y-%m-%d")
+            parsed_start = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
             
     if end_date:
         try:
             parsed_end = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
         except ValueError:
-            parsed_end = datetime.strptime(end_date, "%Y-%m-%d")
+            parsed_end = datetime.strptime(end_date, "%Y-%m-%d").replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=timezone.utc)
+
+    validate_date_range(parsed_start, parsed_end, allow_future=True)
 
     transactions, total = capital_service.get_capital_transactions(
         db, page=page, per_page=per_page, start_date=parsed_start, end_date=parsed_end
@@ -77,6 +81,8 @@ def add_capital(
     """
     Add capital and log transaction.
     """
+    if req.date:
+        validate_transaction_date(req.date)
     user_id = current_user.user_id
     capital = capital_service.add_capital(
         db, amount=req.amount, user_id=user_id, date=req.date, remarks=req.remarks
@@ -96,6 +102,8 @@ def withdraw_capital(
     """
     Withdraw capital and log transaction.
     """
+    if req.date:
+        validate_transaction_date(req.date)
     user_id = current_user.user_id
     capital = capital_service.withdraw_capital(
         db, amount=req.amount, user_id=user_id, date=req.date, remarks=req.remarks

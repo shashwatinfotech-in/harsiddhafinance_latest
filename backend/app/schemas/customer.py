@@ -1,10 +1,10 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field, computed_field
 from typing import Optional, List
 from datetime import datetime
 from decimal import Decimal
 
 class CustomerCommentBase(BaseModel):
-    comment_text: str
+    comment_text: str = Field(..., max_length=1000)
 
 class CustomerCommentCreate(CustomerCommentBase):
     pass
@@ -15,28 +15,31 @@ class CustomerCommentResponse(CustomerCommentBase):
     user_id: Optional[int] = None
     created_at: datetime
 
+    @computed_field
+    @property
+    def user_name(self) -> Optional[str]:
+        if hasattr(self, 'user') and getattr(self, 'user', None):
+            first = getattr(self.user, 'first_name', '')
+            last = getattr(self.user, 'last_name', '')
+            return f"{first} {last}".strip() or getattr(self.user, 'username', None)
+        return None
+
     class Config:
         from_attributes = True
 
 class CustomerBase(BaseModel):
-    customer_name: str
-    mobile: str = Field(..., pattern=r'^\d{10}$')
-    aadhaar_number: str = Field(..., pattern=r'^\d{12}$')
-    address: str
-    email: Optional[EmailStr] = None
-    pan_number: Optional[str] = None
+    first_name: str = Field(..., max_length=50, pattern=r"^[A-Za-z\s'\-]+$")
+    last_name: str = Field(..., max_length=50, pattern=r"^[A-Za-z\s'\-]+$")
+    address: Optional[str] = Field(None, max_length=500)
     created_by: Optional[int] = None
 
 class CustomerCreate(CustomerBase):
     pass
 
 class CustomerUpdate(BaseModel):
-    customer_name: Optional[str] = None
-    mobile: Optional[str] = Field(None, pattern=r'^\d{10}$')
-    aadhaar_number: Optional[str] = Field(None, pattern=r'^\d{12}$')
-    address: Optional[str] = None
-    email: Optional[EmailStr] = None
-    pan_number: Optional[str] = None
+    first_name: Optional[str] = Field(None, max_length=50, pattern=r"^[A-Za-z\s'\-]+$")
+    last_name: Optional[str] = Field(None, max_length=50, pattern=r"^[A-Za-z\s'\-]+$")
+    address: Optional[str] = Field(None, max_length=500)
 
 class CustomerResponse(CustomerBase):
     customer_id: int
@@ -49,6 +52,17 @@ class CustomerResponse(CustomerBase):
     active_loan_count: int = 0
     total_outstanding: Decimal = Field(default_factory=lambda: Decimal("0.0"))
     interest_till_today: Decimal = Field(default_factory=lambda: Decimal("0.0"))
+    
+    # Legacy alias fields for frontend compatibility
+    total_loans: int = 0
+    active_loans: int = 0
+
+    @computed_field
+    @property
+    def full_name(self) -> str:
+        first = self.first_name or ''
+        last = self.last_name or ''
+        return f"{first} {last}".strip()
 
     class Config:
         from_attributes = True

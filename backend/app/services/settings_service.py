@@ -30,6 +30,8 @@ def get_settings(db: Session) -> Dict[str, str]:
     return settings_dict
 
 def update_settings(db: Session, settings: Dict[str, str]) -> Dict[str, str]:
+    old_values = {}
+    new_values = {}
     for key, val in settings.items():
         if val is None:
             continue
@@ -45,10 +47,31 @@ def update_settings(db: Session, settings: Dict[str, str]) -> Dict[str, str]:
                 
         db_setting = db.query(Setting).filter(Setting.setting_key == key).first()
         if db_setting:
+            old_values[key] = db_setting.setting_value
             db_setting.setting_value = val
         else:
+            old_values[key] = None
             db_setting = Setting(setting_key=key, setting_value=val)
             db.add(db_setting)
             
+        new_values[key] = val
+            
+    from app.services.audit_log_service import AuditLogService
+    AuditLogService.log(
+        db=db,
+        user_id=None,
+        username=None,
+        role=None,
+        module="Settings",
+        entity_type="System",
+        entity_id=None,
+        action="SETTING_UPDATED",
+        event_type="INFO",
+        description="System settings updated",
+        old_values=old_values,
+        new_values=new_values
+    )
+    
     db.commit()
+    
     return get_settings(db)

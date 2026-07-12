@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   X
 } from 'lucide-react';
+import { TruncatedText } from '@/components/ui/TruncatedText';
 
 export function UserManagementPage() {
   const { t } = useTranslation();
@@ -44,7 +45,6 @@ export function UserManagementPage() {
       setUsers(response.items);
     } catch (error) {
       console.error("Failed to fetch users", error);
-      toast.error(t('common.error'));
     } finally {
       setIsLoading(false);
     }
@@ -62,10 +62,10 @@ export function UserManagementPage() {
     
     try {
       await deactivateUser(id);
-      toast.success("User deactivated successfully");
+      toast.success(t('messages.userDeactivatedSuccessfully'));
       fetchUsers();
     } catch (error) {
-      toast.error("Failed to deactivate user");
+      toast.error(t('messages.failedToDeactivateUser'));
     }
   };
 
@@ -74,10 +74,10 @@ export function UserManagementPage() {
     
     try {
       await activateUser(id);
-      toast.success("User activated successfully");
+      toast.success(t('messages.userActivatedSuccessfully'));
       fetchUsers();
     } catch (error) {
-      toast.error("Failed to activate user");
+      toast.error(t('messages.failedToActivateUser'));
     }
   };
 
@@ -91,7 +91,7 @@ export function UserManagementPage() {
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formData.password !== formData.confirm_password) {
-      toast.error("Passwords do not match");
+      toast.error(t('messages.passwordsDoNotMatch'));
       return;
     }
 
@@ -105,7 +105,7 @@ export function UserManagementPage() {
         phone: formData.phone || undefined
       };
       await createUser(payload);
-      toast.success("User created successfully");
+      toast.success(t('messages.userCreatedSuccessfully'));
       setIsAddModalOpen(false);
       setFormData({
         full_name: '',
@@ -162,16 +162,16 @@ export function UserManagementPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+          <table className="w-full text-left text-sm table-fixed" style={{ minWidth: '900px' }}>
             <thead className="bg-muted text-muted-foreground uppercase text-xs font-semibold">
               <tr>
-                <th className="px-6 py-3">{t("users.name")}</th>
-                <th className="px-6 py-3">{t("users.username")}</th>
-                <th className="px-6 py-3">{t("users.role")}</th>
-                <th className="px-6 py-3">Phone</th>
-                <th className="px-6 py-3">{t("customers.status")}</th>
-                <th className="px-6 py-3">{t("customers.createdDate")}</th>
-                <th className="px-6 py-3 text-right">{t("common.actions")}</th>
+                <th className="px-6 py-3 w-48">{t("users.name")}</th>
+                <th className="px-6 py-3 w-40">{t("users.username")}</th>
+                <th className="px-6 py-3 w-32">{t("users.role")}</th>
+                <th className="px-6 py-3 w-32">Phone</th>
+                <th className="px-6 py-3 w-32">{t("customers.status")}</th>
+                <th className="px-6 py-3 w-40">{t("customers.createdDate")}</th>
+                <th className="px-6 py-3 w-32 text-right">{t("common.actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -186,8 +186,8 @@ export function UserManagementPage() {
               ) : (
                 users.map((user) => (
                   <tr key={user.user_id} className="hover:bg-muted/50 transition-colors">
-                    <td className="px-6 py-4 font-medium text-foreground">{user.full_name}</td>
-                    <td className="px-6 py-4 text-muted-foreground">{user.username}</td>
+                    <td className="px-6 py-4 font-medium text-foreground max-w-0 overflow-hidden"><TruncatedText text={user.full_name} /></td>
+                    <td className="px-6 py-4 text-muted-foreground max-w-0 overflow-hidden"><TruncatedText text={user.username} /></td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
                         user.role === 'ADMIN' ? 'bg-purple-100 text-purple-800 border-purple-200' : 'bg-blue-100 text-blue-800 border-blue-200'

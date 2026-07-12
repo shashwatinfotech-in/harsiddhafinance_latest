@@ -3,11 +3,9 @@
 export interface CustomerResponse {
   customer_id: number;
   customer_code: string;
-  customer_name: string;
-  mobile: string;
-  email: string | null;
-  aadhaar_number: string;
-  pan_number: string | null;
+  first_name: string;
+  last_name: string;
+  full_name: string;
   address: string | null;
   created_by: number;
   created_by_name?: string;
@@ -35,20 +33,14 @@ export interface CustomerListResponse {
 }
 
 export interface CreateCustomerRequest {
-  customer_name: string;
-  mobile: string;
-  email?: string;
-  aadhaar_number: string;
-  pan_number?: string;
+  first_name: string;
+  last_name: string;
   address?: string;
 }
 
 export interface UpdateCustomerRequest {
-  customer_name?: string;
-  mobile?: string;
-  email?: string;
-  aadhaar_number?: string;
-  pan_number?: string;
+  first_name?: string;
+  last_name?: string;
   address?: string;
 }
 

@@ -53,9 +53,9 @@ export function NotificationsPage() {
       await markAllAsRead();
       setNotifications(notifications.map(n => ({ ...n, is_read: true })));
       setUnreadCount(0);
-      toast.success("All notifications marked as read");
+      toast.success(t('messages.allNotificationsMarkedAsRead'));
     } catch (error) {
-      toast.error("Failed to mark all as read");
+      toast.error(t('messages.failedToMarkAllAsRead'));
     }
   };
 

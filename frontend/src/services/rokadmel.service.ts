@@ -1,15 +1,33 @@
+import { apiRequest } from './api';
 import type { 
   RokadMelResponse, 
   RokadMelListResponse, 
-  GenerateRokadMelRequest 
+  GenerateRokadMelRequest,
+  DailyTransactionResponse
 } from '@/contracts/rokadmel.contract';
 
-export async function getRokadMel(page = 1, perPage = 10, date?: string): Promise<RokadMelListResponse> {
-  // TODO: GET /api/rokad-mel?page={page}&per_page={perPage}&date={date} — FastAPI integration
-  return { records: [], total: 0, page, per_page: perPage };
+export async function getRokadMelSummary(business_date: string): Promise<RokadMelResponse> {
+  return apiRequest<RokadMelResponse>(`/rokad-mel/${business_date}`);
+}
+
+export async function getRokadMelTransactions(business_date: string): Promise<DailyTransactionResponse[]> {
+  return apiRequest<DailyTransactionResponse[]>(`/rokad-mel/${business_date}/transactions`);
 }
 
 export async function generateDailySummary(data: GenerateRokadMelRequest): Promise<RokadMelResponse> {
-  // TODO: POST /api/rokad-mel/generate — FastAPI integration
-  return {} as RokadMelResponse;
+  return apiRequest<RokadMelResponse>(`/rokad-mel/generate`, {
+    method: 'POST',
+    body: data,
+  });
+}
+
+export async function verifyRokadMel(business_date: string): Promise<RokadMelResponse> {
+  return apiRequest<RokadMelResponse>(`/rokad-mel/${business_date}/verify`, {
+    method: 'PATCH',
+  });
+}
+
+export async function getRokadMelList(page = 1, perPage = 100): Promise<RokadMelListResponse> {
+  const skip = (page - 1) * perPage;
+  return apiRequest<RokadMelListResponse>(`/rokad-mel?skip=${skip}&limit=${perPage}`);
 }

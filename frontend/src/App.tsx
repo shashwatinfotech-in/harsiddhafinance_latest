@@ -12,13 +12,14 @@ import { CustomerProfilePage } from './pages/customers/CustomerProfilePage';
 import { LoanListPage } from './pages/loans/LoanListPage';
 import { LoanDetailPage } from './pages/loans/LoanDetailPage';
 import { PaymentCollectionPage } from './pages/payments/PaymentCollectionPage';
+import { PaymentHistoryPage } from './pages/payments/PaymentHistoryPage';
 import { CapitalManagementPage } from './pages/capital/CapitalManagementPage';
 import { RokadMelPage } from './pages/rokadmel/RokadMelPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { UserManagementPage } from './pages/users/UserManagementPage';
 import { NotificationsPage } from './pages/settings/NotificationsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
-import { AuditLogsPage } from './pages/settings/AuditLogsPage';
+import { AuditLogsPage } from './pages/auditLogs/AuditLogsPage';
 
 export function App() {
   return (
@@ -42,6 +43,7 @@ export function App() {
             <Route path="/loans/:id" element={<LoanDetailPage />} />
             
             <Route path="/payments" element={<PaymentCollectionPage />} />
+            <Route path="/payments/history" element={<PaymentHistoryPage />} />
             
             <Route path="/capital" element={<CapitalManagementPage />} />
             
