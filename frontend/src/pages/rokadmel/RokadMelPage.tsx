@@ -1,188 +1,245 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getRokadMel, generateDailySummary } from '@/services/rokadmel.service';
-import type { RokadMelResponse } from '@/contracts/rokadmel.contract';
-import { formatCurrency, formatDate } from '@/utils/format';
-import { toast } from 'sonner';
 import { 
-  BookOpen, 
-  Calendar,
-  Printer,
-  RefreshCw,
-  Plus,
-  Minus
-} from 'lucide-react';
+  getRokadMelSummary, 
+  getRokadMelTransactions, 
+  generateDailySummary, 
+  verifyRokadMel 
+} from '@/services/rokadmel.service';
+import type { RokadMelResponse, DailyTransactionResponse } from '@/contracts/rokadmel.contract';
+import { toast } from 'sonner';
+import { FileText, CheckCircle, Search, FileDown, Printer, AlertTriangle, IndianRupee, RefreshCw, Calendar } from 'lucide-react';
+import { assertAllowedDate, getMaxAllowedDate } from '@/utils/dateValidation';
+import { getSelectedFYDates } from '@/utils/format';
+import { RokadMelCards } from './components/RokadMelCards';
+import { RokadMelLedger } from './components/RokadMelLedger';
+import { RokadMelDrawer } from './components/RokadMelDrawer';
+import { RokadMelStatement } from './components/RokadMelStatement';
 
 export function RokadMelPage() {
   const { t } = useTranslation();
-  const [records, setRecords] = useState<RokadMelResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  
+  const [summary, setSummary] = useState<RokadMelResponse | null>(null);
+  const [transactions, setTransactions] = useState<DailyTransactionResponse[]>([]);
+  
+  const [isSummaryLoading, setIsSummaryLoading] = useState(false);
+  const [isTransactionsLoading, setIsTransactionsLoading] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  
+  const [summaryError, setSummaryError] = useState<string | undefined>();
+  const [transactionsError, setTransactionsError] = useState<string | undefined>();
 
-  const fetchRecords = async () => {
-    setIsLoading(true);
-    try {
-      const response = await getRokadMel(1, 10, selectedDate);
-      setRecords(response.records);
-    } catch (error) {
-      console.error("Failed to fetch Rokad Mel", error);
-    } finally {
-      setIsLoading(false);
+  const [selectedTransaction, setSelectedTransaction] = useState<DailyTransactionResponse | null>(null);
+  const [isStatementOpen, setIsStatementOpen] = useState(false);
+
+  // Business Date Consistency Verification
+  const validateDateConsistency = useCallback((fetchedDate: string, requestDate: string) => {
+    if (fetchedDate !== requestDate) {
+      console.warn(`Date mismatch: Expected ${requestDate}, got ${fetchedDate}`);
+      return false;
     }
-  };
+    return true;
+  }, []);
+
+  const fetchData = useCallback(async () => {
+    if (!selectedDate) return;
+    const { endDate } = getSelectedFYDates();
+    if (!assertAllowedDate(selectedDate, t, false, endDate)) return;
+
+    setIsSummaryLoading(true);
+    setSummaryError(undefined);
+    setSummary(null);
+
+    try {
+      const summaryData = await getRokadMelSummary(selectedDate);
+      if (validateDateConsistency(summaryData.business_date, selectedDate)) {
+        setSummary(summaryData);
+      } else {
+        setSummaryError('Received data for a different date.');
+      }
+    } catch (error: any) {
+      if (error.response?.status === 404) {
+        setSummary(null); // No records yet
+      } else {
+        setSummaryError(error.message || 'Failed to load summary');
+      }
+    } finally {
+      setIsSummaryLoading(false);
+    }
+
+    setIsTransactionsLoading(true);
+    setTransactionsError(undefined);
+    setTransactions([]);
+
+    try {
+      const txsData = await getRokadMelTransactions(selectedDate);
+      setTransactions(txsData);
+    } catch (error: any) {
+      setTransactionsError(error.message || 'Failed to load transactions');
+    } finally {
+      setIsTransactionsLoading(false);
+    }
+  }, [selectedDate, validateDateConsistency]);
 
   useEffect(() => {
-    fetchRecords();
-  }, [selectedDate]);
+    fetchData();
+  }, [fetchData]);
 
   const handleGenerate = async () => {
+    const { endDate } = getSelectedFYDates();
+    if (!assertAllowedDate(selectedDate, t, false, endDate)) return;
     setIsGenerating(true);
     try {
-      await generateDailySummary({ business_date: selectedDate });
-      toast.success(t('common.success'));
-      fetchRecords(); // Refresh data
-    } catch (error) {
-      toast.error(t('common.error'));
+      const result = await generateDailySummary({ business_date: selectedDate });
+      toast.success(t('messages.generationSuccess', 'Report generated successfully'));
+      if (validateDateConsistency(result.business_date, selectedDate)) {
+        setSummary(result);
+        fetchData(); // Refresh transactions as well
+      }
+    } catch (error: any) {
+      toast.error(error.response?.data?.detail || t('common.error'));
     } finally {
       setIsGenerating(false);
     }
   };
 
-  const currentRecord = records.length > 0 ? records[0] : null;
+  const handleVerify = async () => {
+    if (!summary) return;
+    setIsVerifying(true);
+    try {
+      const result = await verifyRokadMel(selectedDate);
+      toast.success(t('common.success', 'Success'));
+      setSummary(result);
+    } catch (error: any) {
+      toast.error(error.response?.data?.detail || t('common.error'));
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const isVerified = summary?.status === 'VERIFIED';
 
   return (
-    <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-6 animate-fade-in max-w-7xl mx-auto pb-10">
+      
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t('rokadMel.title')}</h1>
-          <p className="text-muted-foreground text-sm">{t('rokadMel.subtitle')}</p>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-3">
+            {t('rokadMel.title', 'Rokad Mel')}
+            {isVerified && (
+              <span className="px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-full flex items-center">
+                <CheckCircle className="w-3 h-3 mr-1" />
+                {t('rokadMel.alreadyVerified', 'Verified')}
+              </span>
+            )}
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">{t('rokadMel.subtitle', 'Daily Cash Reconciliation')}</p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center bg-card border border-input rounded-md px-3 py-2">
+        
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          {/* Date Picker */}
+          <div className="flex items-center bg-card border border-input rounded-md px-3 py-2 flex-grow md:flex-grow-0">
             <Calendar className="w-4 h-4 text-muted-foreground mr-2" />
             <input 
               type="date"
+              max={getMaxAllowedDate(getSelectedFYDates().endDate)}
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-sm focus:outline-none"
+              className="bg-transparent text-sm focus:outline-none w-full"
             />
           </div>
-          <button 
-            onClick={handleGenerate}
-            disabled={isGenerating}
-            className="flex items-center px-4 py-2 bg-primary text-primary-foreground rounded-md shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 mr-2 ${isGenerating ? 'animate-spin' : ''}`} />
-            {t('rokadMel.generateSummary')}
-          </button>
+
+          {/* Action Buttons */}
+          <div className="flex gap-2 w-full md:w-auto">
+            {summary && (
+              <button 
+                onClick={() => setIsStatementOpen(true)}
+                className="flex-1 md:flex-none flex items-center justify-center px-4 py-2 bg-secondary text-secondary-foreground rounded-md shadow-sm hover:bg-secondary/80 transition-colors"
+              >
+                <FileText className="w-4 h-4 mr-2" />
+                {t('rokadMel.officialStatement', 'Statement')}
+              </button>
+            )}
+
+            {!isVerified && (
+              <button 
+                onClick={handleGenerate}
+                disabled={isGenerating || isSummaryLoading}
+                className="flex-1 md:flex-none flex items-center justify-center px-4 py-2 bg-primary text-primary-foreground rounded-md shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`w-4 h-4 mr-2 ${isGenerating ? 'animate-spin' : ''}`} />
+                {t('rokadMel.generateSummary', 'Generate')}
+              </button>
+            )}
+
+            {summary && !isVerified && (
+              <button 
+                onClick={handleVerify}
+                disabled={isVerifying}
+                className="flex-1 md:flex-none flex items-center justify-center px-4 py-2 bg-emerald-600 text-white rounded-md shadow-sm hover:bg-emerald-700 transition-colors disabled:opacity-50"
+              >
+                <CheckCircle className={`w-4 h-4 mr-2 ${isVerifying ? 'animate-pulse' : ''}`} />
+                {t('rokadMel.verificationLock', 'Verify & Lock')}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="bg-card rounded-xl border border-border shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-border bg-muted/20 flex justify-between items-center">
-          <h2 className="text-lg font-bold text-foreground flex items-center">
-            <BookOpen className="w-5 h-5 mr-2 text-primary" />
-            {formatDate(selectedDate)}
-          </h2>
-          {currentRecord && (
-            <button className="flex items-center text-sm text-primary hover:text-primary/80 transition-colors">
-              <Printer className="w-4 h-4 mr-1" />
-              {t('rokadMel.printSummary')}
-            </button>
-          )}
-        </div>
+      {/* Content */}
+      <div className="space-y-6">
+        
+        {/* KPI Cards */}
+        {isSummaryLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="bg-card border border-border p-5 rounded-xl h-24 animate-pulse"></div>
+            ))}
+          </div>
+        ) : summaryError ? (
+          <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-center text-rose-800">
+            {summaryError}
+          </div>
+        ) : summary ? (
+          <RokadMelCards summary={summary} />
+        ) : (
+          <div className="bg-muted/30 border border-border border-dashed rounded-xl p-12 text-center">
+            <h3 className="text-lg font-medium text-foreground mb-2">
+              {t('rokadMel.noRecords', 'No records for this date')}
+            </h3>
+            <p className="text-muted-foreground">
+              Click Generate to calculate the daily summary.
+            </p>
+          </div>
+        )}
 
-        <div className="p-6">
-          {isLoading ? (
-            <div className="flex justify-center py-12">
-              <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-            </div>
-          ) : !currentRecord ? (
-            <div className="text-center py-12 text-muted-foreground">
-              {t('rokadMel.noRecords')}
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {/* Visual Formula */}
-              <div className="bg-muted/10 border border-border rounded-xl p-6 overflow-x-auto">
-                <div className="flex items-center min-w-max space-x-4 text-center">
-                  
-                  {/* Opening */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{t('rokadMel.openingBalance')}</p>
-                    <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-3 font-bold text-xl">
-                      {formatCurrency(currentRecord.opening_balance)}
-                    </div>
-                  </div>
-
-                  <div className="text-muted-foreground font-bold text-xl">+</div>
-
-                  {/* Capital Added */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{t('rokadMel.capitalAdded')}</p>
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-4 py-3 font-bold text-xl">
-                      {formatCurrency(currentRecord.capital_added)}
-                    </div>
-                  </div>
-
-                  <div className="text-muted-foreground font-bold text-xl">+</div>
-
-                  {/* Collections */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{t('rokadMel.collectionsReceived')}</p>
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-4 py-3 font-bold text-xl">
-                      {formatCurrency(currentRecord.collections_received)}
-                    </div>
-                  </div>
-
-                  <div className="text-muted-foreground font-bold text-xl">-</div>
-
-                  {/* Capital Removed */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{t('rokadMel.capitalRemoved')}</p>
-                    <div className="bg-rose-50 border border-rose-200 text-rose-900 rounded-lg px-4 py-3 font-bold text-xl">
-                      {formatCurrency(currentRecord.capital_removed)}
-                    </div>
-                  </div>
-
-                  <div className="text-muted-foreground font-bold text-xl">-</div>
-
-                  {/* Loan Disbursed */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{t('rokadMel.loanDisbursed')}</p>
-                    <div className="bg-rose-50 border border-rose-200 text-rose-900 rounded-lg px-4 py-3 font-bold text-xl">
-                      {formatCurrency(currentRecord.loan_disbursed)}
-                    </div>
-                  </div>
-
-                  <div className="text-foreground font-bold text-2xl">=</div>
-
-                  {/* Closing */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-primary uppercase tracking-wider font-bold">{t('rokadMel.closingBalance')}</p>
-                    <div className="bg-primary/10 border border-primary/30 text-primary rounded-lg px-6 py-3 font-bold text-2xl shadow-sm">
-                      {formatCurrency(currentRecord.closing_balance)}
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-
-              {/* Verification */}
-              <div className="mt-8 pt-6 border-t border-border flex justify-between items-center">
-                <div className="text-sm">
-                  <span className="text-muted-foreground">{t('rokadMel.verifiedBy')}: </span>
-                  <span className="font-medium text-foreground">{currentRecord.verified_by_name || '-'}</span>
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  ID: #{currentRecord.rokad_id}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Transaction Ledger */}
+        <RokadMelLedger 
+          transactions={transactions} 
+          isLoading={isTransactionsLoading} 
+          error={transactionsError}
+          onSelectTransaction={setSelectedTransaction}
+        />
       </div>
+
+      {/* Modals & Drawers */}
+      <RokadMelDrawer 
+        transaction={selectedTransaction} 
+        isOpen={!!selectedTransaction} 
+        onClose={() => setSelectedTransaction(null)} 
+      />
+
+      <RokadMelStatement 
+        summary={summary}
+        transactions={transactions}
+        isOpen={isStatementOpen}
+        onClose={() => setIsStatementOpen(false)}
+      />
+
     </div>
   );
 }
+

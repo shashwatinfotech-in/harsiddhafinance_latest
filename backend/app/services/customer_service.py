@@ -7,6 +7,7 @@ from decimal import Decimal
 from datetime import datetime
 
 def generate_customer_code(db: Session) -> str:
+    from app.services.audit_log_service import AuditLogService
     last_customer = db.query(Customer).order_by(desc(Customer.customer_id)).first()
     if not last_customer:
         return "CUST00001"
@@ -20,64 +21,65 @@ def get_customers(
     skip: int = 0, 
     limit: int = 100,
     start_date: Optional[datetime] = None,
-    end_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None,
+    search_term: Optional[str] = None
 ) -> List[Customer]:
-    from app.models.loan import Loan
-    from sqlalchemy import func, case
-    
-    query = db.query(
-        Customer,
-        func.count(Loan.loan_id).label("loan_count"),
-        func.sum(case((Loan.status.in_(["ACTIVE", "OVERDUE"]), 1), else_=0)).label("active_loan_count"),
-        func.coalesce(func.sum(Loan.current_principal_amount), 0).label("total_outstanding"),
-        func.coalesce(func.sum(Loan.interest_till_today), 0).label("interest_till_today")
-    ).outerjoin(Loan, Customer.customer_id == Loan.customer_id)
+    query = db.query(Customer)
     
     if start_date:
         query = query.filter(Customer.created_at >= start_date)
     if end_date:
         query = query.filter(Customer.created_at <= end_date)
         
-    query = query.group_by(Customer.customer_id) \
-      .order_by(desc(Customer.created_at)) \
+    if search_term:
+        from sqlalchemy import or_, func
+        term = f"%{search_term.strip()}%"
+        query = query.filter(
+            or_(
+                Customer.customer_code.ilike(term),
+                Customer.first_name.ilike(term),
+                Customer.last_name.ilike(term),
+                func.concat(Customer.first_name, ' ', Customer.last_name).ilike(term),
+                Customer.address.ilike(term)
+            )
+        )
+        
+    query = query.order_by(desc(Customer.created_at)) \
       .offset(skip).limit(limit)
 
-    results = query.all()
+    customers = query.all()
     
-    customers = []
-    for row in results:
-        customer = row[0]
-        customer.loan_count = row.loan_count or 0
-        customer.active_loan_count = row.active_loan_count or 0
-        customer.total_outstanding = Decimal(str(row.total_outstanding))
-        customer.interest_till_today = Decimal(str(row.interest_till_today))
-        customers.append(customer)
+    from app.services.kpi_service import get_customer_kpi
+    
+    for customer in customers:
+        kpi = get_customer_kpi(db, customer.customer_id)
+        customer.loan_count = kpi["total_loans"]
+        customer.active_loan_count = kpi["active_loans"]
+        customer.total_outstanding = kpi["total_outstanding"]
+        customer.interest_till_today = kpi["interest_till_today"]
+        
+        # Legacy aliases
+        customer.total_loans = kpi["total_loans"]
+        customer.active_loans = kpi["active_loans"]
         
     return customers
 
 def get_customer_by_id(db: Session, customer_id: int) -> Optional[Customer]:
-    from app.models.loan import Loan
-    from sqlalchemy import func, case
-    
-    query = db.query(
-        Customer,
-        func.count(Loan.loan_id).label("loan_count"),
-        func.sum(case((Loan.status.in_(["ACTIVE", "OVERDUE"]), 1), else_=0)).label("active_loan_count"),
-        func.coalesce(func.sum(Loan.current_principal_amount), 0).label("total_outstanding"),
-        func.coalesce(func.sum(Loan.interest_till_today), 0).label("interest_till_today")
-    ).outerjoin(Loan, Customer.customer_id == Loan.customer_id) \
-     .filter(Customer.customer_id == customer_id) \
-     .group_by(Customer.customer_id)
-     
-    row = query.first()
-    if not row:
+    customer = db.query(Customer).filter(Customer.customer_id == customer_id).first()
+    if not customer:
         return None
         
-    customer = row[0]
-    customer.loan_count = row.loan_count or 0
-    customer.active_loan_count = row.active_loan_count or 0
-    customer.total_outstanding = Decimal(str(row.total_outstanding))
-    customer.interest_till_today = Decimal(str(row.interest_till_today))
+    from app.services.kpi_service import get_customer_kpi
+    kpi = get_customer_kpi(db, customer.customer_id)
+    
+    customer.loan_count = kpi["total_loans"]
+    customer.active_loan_count = kpi["active_loans"]
+    customer.total_outstanding = kpi["total_outstanding"]
+    customer.interest_till_today = kpi["interest_till_today"]
+    
+    # Legacy aliases
+    customer.total_loans = kpi["total_loans"]
+    customer.active_loans = kpi["active_loans"]
     return customer
 
 def create_customer(db: Session, customer: CustomerCreate) -> Customer:
@@ -88,29 +90,49 @@ def create_customer(db: Session, customer: CustomerCreate) -> Customer:
         if not user_exists:
             raise ValueError(f"Foreign key violation: User with ID {customer.created_by} does not exist.")
             
-    customer_code = generate_customer_code(db)
+    import uuid
+    # Use a temporary unique code to satisfy the unique constraint and avoid race conditions
+    temp_code = f"TEMP-{uuid.uuid4().hex[:8]}"
     
     db_customer = Customer(
-        customer_code=customer_code,
-        customer_name=customer.customer_name,
-        mobile=customer.mobile,
-        email=customer.email,
-        aadhaar_number=customer.aadhaar_number,
-        pan_number=customer.pan_number,
+        customer_code=temp_code,
+        first_name=customer.first_name,
+        last_name=customer.last_name,
         address=customer.address,
         created_by=customer.created_by
     )
     
-    # 4. VERIFY INSERT LOGIC
-    print("Creating customer:")
-    print(customer.dict())
-    print(f"Generated customer_code: {customer_code}")
-    print(f"created_by value: {customer.created_by}")
-    print(f"Final SQLAlchemy object: {db_customer.__dict__}")
-    
     db.add(db_customer)
+    db.flush()
+    
+    # Now assign the actual sequential code using the database-generated primary key
+    db_customer.customer_code = f"CUST{db_customer.customer_id:05d}"
+    db.flush()
+    
+    from app.models.user import User
+    from app.services.audit_log_service import AuditLogService
+    from app.utils.customer_utils import get_customer_full_name
+    
+    full_name = get_customer_full_name(db_customer)
+    
+    AuditLogService.log_customer(
+        db=db,
+        user=db.query(User).filter(User.user_id == customer.created_by).first() if customer.created_by else None,
+        action="CUSTOMER_CREATED",
+        customer_id=db_customer.customer_id,
+        customer_code=db_customer.customer_code,
+        description=f"Customer {full_name} created",
+        new_values={
+            "first_name": db_customer.first_name,
+            "last_name": db_customer.last_name,
+            "full_name": full_name,
+            "address": db_customer.address
+        }
+    )
+    
     db.commit()
     db.refresh(db_customer)
+    
     return get_customer_by_id(db, db_customer.customer_id)
 
 def update_customer(db: Session, customer_id: int, customer: CustomerUpdate) -> Optional[Customer]:
@@ -119,11 +141,43 @@ def update_customer(db: Session, customer_id: int, customer: CustomerUpdate) -> 
         return None
         
     update_data = customer.dict(exclude_unset=True)
+    
+    from app.utils.customer_utils import get_customer_full_name
+    
+    old_values = {
+        "first_name": db_customer.first_name,
+        "last_name": db_customer.last_name,
+        "full_name": get_customer_full_name(db_customer),
+        "address": db_customer.address
+    }
+    
     for key, value in update_data.items():
         setattr(db_customer, key, value)
         
+    db.flush()
+    new_full_name = get_customer_full_name(db_customer)
+    new_values = {
+        "first_name": db_customer.first_name,
+        "last_name": db_customer.last_name,
+        "full_name": new_full_name,
+        "address": db_customer.address
+    }
+        
+    from app.services.audit_log_service import AuditLogService
+    AuditLogService.log_customer(
+        db=db,
+        user=None, # In a real scenario we'd want the current_user ID passed here, but we'll leave None since it's not in the signature
+        action="CUSTOMER_UPDATED",
+        customer_id=db_customer.customer_id,
+        customer_code=db_customer.customer_code,
+        description=f"Customer {new_full_name} updated",
+        old_values=old_values,
+        new_values=new_values
+    )
+    
     db.commit()
     db.refresh(db_customer)
+    
     return get_customer_by_id(db, customer_id)
 
 def set_customer_active_status(db: Session, customer_id: int, is_active: bool) -> Optional[Customer]:
@@ -141,6 +195,27 @@ def add_customer_comment(db: Session, customer_id: int, comment: CustomerComment
         comment_text=comment.comment_text
     )
     db.add(db_comment)
+    db.flush()
+    
+    from app.models.user import User
+    from app.services.audit_log_service import AuditLogService
+    from app.utils.customer_utils import get_customer_full_name
+    
+    customer = db.query(Customer).filter(Customer.customer_id == customer_id).first()
+    user = db.query(User).filter(User.user_id == user_id).first() if user_id else None
+    
+    customer_full_name = get_customer_full_name(customer) if customer else str(customer_id)
+    
+    AuditLogService.log_customer(
+        db=db,
+        user=user,
+        action="CUSTOMER_COMMENT_ADDED",
+        customer_id=customer_id,
+        customer_code=customer.customer_code if customer else "UNKNOWN",
+        description=f"Comment added to customer {customer_full_name}",
+        new_values={"comment_text": comment.comment_text}
+    )
+    
     db.commit()
     db.refresh(db_comment)
     return db_comment

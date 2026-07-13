@@ -8,11 +8,8 @@ class Customer(Base):
 
     customer_id = Column(Integer, primary_key=True, index=True)
     customer_code = Column(String, unique=True, index=True, nullable=False)
-    customer_name = Column(String, nullable=False)
-    mobile = Column(String, nullable=False)
-    email = Column(String)
-    aadhaar_number = Column(String, nullable=False)
-    pan_number = Column(String)
+    first_name = Column(String, nullable=False)
+    last_name = Column(String, nullable=False)
     address = Column(String)
     created_by = Column(Integer, ForeignKey("users.user_id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -30,3 +27,4 @@ class CustomerComment(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     customer = relationship("Customer", back_populates="comments")
+    user = relationship("User")

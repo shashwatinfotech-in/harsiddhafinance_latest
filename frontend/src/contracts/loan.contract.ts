@@ -1,11 +1,16 @@
 // ===== Loan Contracts =====
+// Backend API fields: first_name, last_name, customer_code, full_name (computed).
+// There is NO customer_name field in the backend response.
 
 export interface LoanResponse {
   loan_id: number;
   loan_number: string;
   customer_id: number;
   customer_code: string;
-  customer_name: string;
+  // Customer name fields from the new schema
+  first_name: string;
+  last_name: string;
+  full_name: string; // Computed by backend: first_name + " " + last_name
   principal_amount: number;
   current_principal_amount: number;
   annual_interest_rate: number;
@@ -23,8 +28,9 @@ export interface LoanResponse {
   created_by: number;
   created_by_name?: string;
   created_at: string;
+  updated_at?: string | null;
   
-  // New dynamically computed fields from Phase 1 requirements
+  // Dynamically computed fields
   outstanding: number;
   days_running: number;
   daily_interest: number;
@@ -35,15 +41,8 @@ export interface LoanListResponse {
   total: number;
 }
 
-export interface LoanDetailResponse extends LoanResponse {
-  customer: {
-    customer_id: number;
-    customer_code: string;
-    customer_name: string;
-    mobile: string;
-  };
-  payments: PaymentInLoanResponse[];
-}
+// LoanDetailResponse is the same shape as LoanResponse — backend returns a flat object
+export type LoanDetailResponse = LoanResponse;
 
 export interface PaymentInLoanResponse {
   payment_id: number;

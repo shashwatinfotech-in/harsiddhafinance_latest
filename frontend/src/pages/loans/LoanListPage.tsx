@@ -5,10 +5,13 @@ import { getCustomers } from '@/services/customer.service';
 import { getSettings } from '@/services/setting.service';
 import type { LoanResponse, CreateLoanRequest } from '@/contracts/loan.contract';
 import type { CustomerResponse } from '@/contracts/customer.contract';
+import { assertAllowedDate, getMaxAllowedDate } from '@/utils/dateValidation';
 import { Search, Plus, Eye, ShieldAlert } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { formatCurrency, formatDate, getSelectedFYDates } from '@/utils/format';
+import { formatCurrency, formatDate, getSelectedFYDates, getCustomerFullName } from '@/utils/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { TruncatedText } from '@/components/ui/TruncatedText';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { toast } from 'sonner';
 
 export function LoanListPage() {
@@ -23,6 +26,7 @@ export function LoanListPage() {
   
   const [defaultInterestRate, setDefaultInterestRate] = useState('15');
   const [isAddModalOpen, setIsAddModalOpen] = useState(searchParams.get('add') === 'true');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     customer_id: '',
     principal_amount: '',
@@ -88,41 +92,52 @@ export function LoanListPage() {
   }, [isAddModalOpen, defaultInterestRate]);
 
   const filteredLoans = loans.filter(loan => {
-    const searchLower = searchTerm.toLowerCase();
+    if (!searchTerm.trim()) return true;
+    const s = searchTerm.toLowerCase().trim();
+    const fullName = getCustomerFullName(loan).toLowerCase();
     return (
-      loan.loan_number.toLowerCase().includes(searchLower) ||
-      loan.customer_name.toLowerCase().includes(searchLower)
+      loan.loan_number.toLowerCase().includes(s) ||
+      (loan.customer_code || '').toLowerCase().includes(s) ||
+      (loan.first_name || '').toLowerCase().includes(s) ||
+      (loan.last_name  || '').toLowerCase().includes(s) ||
+      fullName.includes(s) ||
+      (loan.remarks || '').toLowerCase().includes(s)
     );
   });
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.customer_id) {
-      toast.error('Customer is required');
+      toast.error(t('messages.customerIsRequired'));
       return;
     }
+    const { endDate } = getSelectedFYDates();
+    if (!assertAllowedDate(formData.loan_date, t, false, endDate)) return;
+    if (!assertAllowedDate(formData.tentative_return_date, t, true, endDate)) return;
+
     if (parseFloat(formData.principal_amount) <= 0) {
-      toast.error('Principal must be greater than 0');
+      toast.error(t('messages.principalMustBeGreaterThan0'));
       return;
     }
     if (parseFloat(formData.annual_interest_rate) <= 0) {
-      toast.error('Interest rate must be greater than 0');
+      toast.error(t('messages.interestRateMustBeGreaterThan0'));
       return;
     }
     if (parseInt(formData.duration_months) <= 0) {
-      toast.error('Duration must be greater than 0');
+      toast.error(t('messages.durationMustBeGreaterThan0'));
       return;
     }
     if (!formData.loan_date) {
-      toast.error('Loan date is required');
+      toast.error(t('messages.loanDateIsRequired'));
       return;
     }
     if (!formData.tentative_return_date) {
-      toast.error('Return date is required');
+      toast.error(t('messages.returnDateIsRequired'));
       return;
     }
 
     try {
+      setIsSubmitting(true);
       const payload: CreateLoanRequest = {
         customer_id: parseInt(formData.customer_id),
         principal_amount: parseFloat(formData.principal_amount),
@@ -133,7 +148,7 @@ export function LoanListPage() {
         remarks: formData.remarks || undefined
       };
       await createLoan(payload);
-      toast.success('Loan created successfully');
+      toast.success(t('messages.loanCreatedSuccessfully'));
       setIsAddModalOpen(false);
       setFormData({
         customer_id: '',
@@ -152,6 +167,8 @@ export function LoanListPage() {
       fetchLoans();
     } catch (err: any) {
       toast.error(err.message || 'Failed to create loan');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -185,8 +202,18 @@ export function LoanListPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+        <div className="overflow-x-auto w-full">
+          <table className="w-full text-left text-sm whitespace-nowrap table-fixed" style={{ minWidth: '1120px' }}>
+            <colgroup>
+              <col style={{ width: '128px' }} />
+              <col style={{ width: '192px' }} />
+              <col style={{ width: '140px' }} />
+              <col style={{ width: '128px' }} />
+              <col style={{ width: '150px' }} />
+              <col style={{ width: '150px' }} />
+              <col style={{ width: '128px' }} />
+              <col style={{ width: '96px' }} />
+            </colgroup>
             <thead className="bg-muted text-muted-foreground uppercase text-xs font-semibold">
               <tr>
                 <th className="px-6 py-3">{t('loans.loanNumber')}</th>
@@ -202,7 +229,7 @@ export function LoanListPage() {
             <tbody className="divide-y divide-border">
               {isLoading ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-6 py-8 text-center text-muted-foreground">
                     <div className="flex justify-center items-center gap-2">
                        <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
                        {t('common.loading')}
@@ -211,15 +238,17 @@ export function LoanListPage() {
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-8 text-center text-rose-500 flex flex-col items-center">
-                    <ShieldAlert className="w-8 h-8 mb-2 opacity-80" />
-                    <p>{error}</p>
-                    <button onClick={fetchLoans} className="mt-2 text-sm text-primary hover:underline">Retry</button>
+                  <td colSpan={8} className="px-6 py-8 text-center">
+                    <div className="flex flex-col items-center text-rose-500">
+                      <ShieldAlert className="w-8 h-8 mb-2 opacity-80" />
+                      <p>{error}</p>
+                      <button onClick={fetchLoans} className="mt-2 text-sm text-primary hover:underline">Retry</button>
+                    </div>
                   </td>
                 </tr>
               ) : filteredLoans.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-12 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">
                     {t('loans.noLoans')}
                   </td>
                 </tr>
@@ -227,7 +256,10 @@ export function LoanListPage() {
                 filteredLoans.map((loan) => (
                   <tr key={loan.loan_id} className="hover:bg-muted/50 transition-colors">
                     <td className="px-6 py-4 font-medium text-primary">{loan.loan_number}</td>
-                    <td className="px-6 py-4 text-foreground">{loan.customer_name}</td>
+                    {/* Customer: max-w-0 forces truncation to stay within fixed column width */}
+                    <td className="px-6 py-4 max-w-0 overflow-hidden text-foreground">
+                      <TruncatedText text={getCustomerFullName(loan)} />
+                    </td>
                     <td className="px-6 py-4 text-right text-foreground">{formatCurrency(loan.principal_amount)}</td>
                     <td className="px-6 py-4 text-right text-foreground">{loan.annual_interest_rate}%</td>
                     <td className="px-6 py-4 text-right text-rose-600">{formatCurrency(loan.interest_till_today)}</td>
@@ -266,14 +298,16 @@ export function LoanListPage() {
             <form onSubmit={handleAddSubmit} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
               <div className="space-y-2">
                 <label className="text-sm font-medium">{t('loans.customer')} <span className="text-rose-500">*</span></label>
-                <select required className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary bg-background" value={formData.customer_id} onChange={e => setFormData({...formData, customer_id: e.target.value})}>
-                  <option value="" disabled>
-                    {customers.length === 0 ? "Loading customers..." : "Select Customer"}
-                  </option>
-                  {customers.map(c => (
-                    <option key={c.customer_id} value={c.customer_id}>{c.customer_code} - {c.customer_name} - {c.mobile}</option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  options={customers.map(c => ({
+                    value: c.customer_id.toString(),
+                    label: `${c.customer_code} - ${getCustomerFullName(c)}`
+                  }))}
+                  value={formData.customer_id}
+                  onChange={val => setFormData({...formData, customer_id: val})}
+                  placeholder={customers.length === 0 ? "Loading customers..." : "Select Customer"}
+                  searchPlaceholder="Search customer..."
+                />
                 {customers.length === 0 && <p className="text-xs text-muted-foreground">No customers found. Create a customer first.</p>}
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -300,7 +334,7 @@ export function LoanListPage() {
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium">{t('loans.loanDate')} <span className="text-rose-500">*</span></label>
-                  <input required type="date" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.loan_date} onChange={e => setFormData({...formData, loan_date: e.target.value})} />
+                  <input required type="date" max={getMaxAllowedDate(getSelectedFYDates().endDate)} className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.loan_date} onChange={e => setFormData({...formData, loan_date: e.target.value})} />
                 </div>
               </div>
               <div className="space-y-2">
@@ -315,8 +349,8 @@ export function LoanListPage() {
                 <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 border border-input rounded-md hover:bg-muted transition-colors">
                   {t('common.cancel')}
                 </button>
-                <button type="submit" className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors">
-                  {t('common.save')}
+                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50">
+                  {isSubmitting ? 'Saving...' : t('common.save')}
                 </button>
               </div>
             </form>

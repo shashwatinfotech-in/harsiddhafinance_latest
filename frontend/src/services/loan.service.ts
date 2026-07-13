@@ -4,7 +4,8 @@ import type {
   LoanResponse, 
   CreateLoanRequest, 
   UpdateLoanRequest,
-  DashboardSummaryResponse
+  DashboardSummaryResponse,
+  PaymentDueResponse
 } from '@/contracts/loan.contract';
 
 export async function getLoans(
@@ -52,11 +53,28 @@ export async function getDashboardSummary(startDate?: string, endDate?: string):
   return apiRequest<DashboardSummaryResponse>(query);
 }
 
-export async function getPaymentDue(loanId: number): Promise<any> {
-  // Stub for Payment Module
+/**
+ * Fetches live loan details to display in the payment collection form.
+ * Uses the same GET /loans/{loanId} endpoint that LoanDetailPage uses,
+ * and maps the response to the expected PaymentDueResponse format.
+ */
+export async function getPaymentDue(loanId: number): Promise<PaymentDueResponse> {
+  const loan = await getLoan(loanId);
+  // Calculate days since last payment
+  let daysSinceLast = loan.days_running;
+  if (loan.last_payment_date) {
+    const lastPmt = new Date(loan.last_payment_date);
+    const today = new Date();
+    const diffTime = Math.abs(today.getTime() - lastPmt.getTime());
+    daysSinceLast = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  }
   return {
-    due_amount: 0,
-    interest_due: 0,
-    principal_due: 0
+    loan_id: loan.loan_id,
+    loan_number: loan.loan_number,
+    customer_name: loan.full_name,
+    current_principal: loan.current_principal_amount,
+    interest_till_today: loan.interest_till_today,
+    days_since_last_payment: daysSinceLast,
+    total_due: loan.outstanding
   };
 }

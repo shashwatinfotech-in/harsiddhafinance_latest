@@ -11,7 +11,6 @@ import {
   PieChart,
   UserCog,
   Settings,
-  Bell,
   LogOut,
   FileText
 } from 'lucide-react';
@@ -33,7 +32,6 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const adminItems = [
     { name: t('nav.users'), path: '/users', icon: UserCog },
     { name: t('nav.auditLogs', 'Audit Logs'), path: '/audit-logs', icon: FileText },
-    { name: t('nav.notifications'), path: '/notifications', icon: Bell },
     { name: t('nav.settings'), path: '/settings', icon: Settings },
   ];
 

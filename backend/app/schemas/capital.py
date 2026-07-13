@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from decimal import Decimal
 from datetime import datetime
 from typing import Optional, List
@@ -38,4 +38,11 @@ class CapitalTransactionListResponse(BaseModel):
 class CapitalOperationRequest(BaseModel):
     amount: Decimal
     date: Optional[datetime] = None
-    remarks: Optional[str] = None
+    remarks: Optional[str] = Field(None, max_length=500)
+
+    @field_validator('date')
+    @classmethod
+    def validate_date(cls, v: Optional[datetime]):
+        if v and v.date() > datetime.now().date():
+            raise ValueError("Capital date cannot be in the future")
+        return v

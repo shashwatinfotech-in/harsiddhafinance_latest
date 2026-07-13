@@ -10,6 +10,7 @@ from app.schemas.customer import (
 from app.schemas.common import ApiResponse
 from app.services import customer_service, loan_service
 from app.schemas.loan import LoanResponse
+from app.services.auth_service import get_current_user
 
 router = APIRouter(
     prefix="/api/customers",
@@ -22,6 +23,7 @@ def get_customers(
     limit: int = 100, 
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    search_term: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     from datetime import datetime
@@ -30,12 +32,13 @@ def get_customers(
     start_date_parsed = None
     end_date_parsed = None
     
+    from datetime import timezone
     if start_date:
         try:
             start_date_parsed = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
         except ValueError:
             try:
-                start_date_parsed = datetime.strptime(start_date, "%Y-%m-%d")
+                start_date_parsed = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
             except ValueError:
                 pass
                 
@@ -44,12 +47,14 @@ def get_customers(
             end_date_parsed = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
         except ValueError:
             try:
-                end_date_parsed = datetime.strptime(end_date, "%Y-%m-%d")
+                end_date_parsed = datetime.strptime(end_date, "%Y-%m-%d").replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=timezone.utc)
             except ValueError:
                 pass
 
+
+
     customers = customer_service.get_customers(
-        db, skip=skip, limit=limit, start_date=start_date_parsed, end_date=end_date_parsed
+        db, skip=skip, limit=limit, start_date=start_date_parsed, end_date=end_date_parsed, search_term=search_term
     )
     return ApiResponse(
         success=True,
@@ -116,12 +121,19 @@ def activate_customer(customer_id: int, db: Session = Depends(get_db)):
     )
 
 @router.post("/{customer_id}/comments", response_model=ApiResponse[CustomerCommentResponse])
-def add_comment(customer_id: int, comment: CustomerCommentCreate, db: Session = Depends(get_db)):
+def add_comment(
+    customer_id: int, 
+    comment: CustomerCommentCreate, 
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user)
+):
     db_customer = customer_service.get_customer_by_id(db, customer_id=customer_id)
     if db_customer is None:
         raise HTTPException(status_code=404, detail="Customer not found")
         
-    db_comment = customer_service.add_customer_comment(db, customer_id, comment)
+    user_id = current_user.get("user_id") if isinstance(current_user, dict) else getattr(current_user, "user_id", None)
+    
+    db_comment = customer_service.add_customer_comment(db, customer_id, comment, user_id=user_id)
     return ApiResponse(
         success=True,
         message="Comment added successfully",

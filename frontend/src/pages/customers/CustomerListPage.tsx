@@ -2,10 +2,11 @@ import { useEffect, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCustomers, createCustomer, updateCustomer } from '@/services/customer.service';
 import type { CustomerResponse, CreateCustomerRequest, UpdateCustomerRequest } from '@/contracts/customer.contract';
-import { Search, Plus, Eye, Edit, ShieldAlert } from 'lucide-react';
+import { Search, Plus, Eye, Edit, ShieldAlert, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatCurrency, formatDate, getSelectedFYDates } from '@/utils/format';
 import { toast } from 'sonner';
+import { TruncatedText } from '@/components/ui/TruncatedText';
 
 export function CustomerListPage() {
   const { t } = useTranslation();
@@ -20,11 +21,8 @@ export function CustomerListPage() {
   const [editingCustomerId, setEditingCustomerId] = useState<number | null>(null);
 
   const [formData, setFormData] = useState({
-    customer_name: '',
-    mobile: '',
-    email: '',
-    aadhaar_number: '',
-    pan_number: '',
+    first_name: '',
+    last_name: '',
     address: ''
   });
 
@@ -64,10 +62,11 @@ export function CustomerListPage() {
     if (!searchTerm) return customers;
     const lowerSearch = searchTerm.toLowerCase();
     return customers.filter(c => 
-      (c.customer_name && c.customer_name.toLowerCase().includes(lowerSearch)) ||
+      (c.full_name && c.full_name.toLowerCase().includes(lowerSearch)) ||
+      (c.first_name && c.first_name.toLowerCase().includes(lowerSearch)) ||
+      (c.last_name && c.last_name.toLowerCase().includes(lowerSearch)) ||
       (c.customer_code && c.customer_code.toLowerCase().includes(lowerSearch)) ||
-      (c.mobile && c.mobile.includes(lowerSearch)) ||
-      (c.total_outstanding != null && c.total_outstanding.toString().includes(lowerSearch))
+      (c.address && c.address.toLowerCase().includes(lowerSearch))
     );
   }, [customers, searchTerm]);
 
@@ -75,17 +74,14 @@ export function CustomerListPage() {
     e.preventDefault();
     try {
       const request: CreateCustomerRequest = {
-        customer_name: formData.customer_name,
-        mobile: formData.mobile,
-        aadhaar_number: formData.aadhaar_number,
-        address: formData.address,
-        email: formData.email || undefined,
-        pan_number: formData.pan_number || undefined,
+        first_name: formData.first_name,
+        last_name: formData.last_name,
+        address: formData.address || undefined
       };
       
       console.log("Create Customer Payload:", request);
       await createCustomer(request);
-      toast.success('Customer created successfully');
+      toast.success(t('messages.customerCreatedSuccessfully'));
       setIsAddModalOpen(false);
       resetForm();
       fetchCustomers();
@@ -97,11 +93,8 @@ export function CustomerListPage() {
   const openEditModal = (customer: CustomerResponse) => {
     setEditingCustomerId(customer.customer_id);
     setFormData({
-      customer_name: customer.customer_name,
-      mobile: customer.mobile,
-      email: customer.email || '',
-      aadhaar_number: customer.aadhaar_number || '',
-      pan_number: customer.pan_number || '',
+      first_name: customer.first_name,
+      last_name: customer.last_name,
       address: customer.address || ''
     });
     setIsEditModalOpen(true);
@@ -113,19 +106,14 @@ export function CustomerListPage() {
     
     try {
       const request: UpdateCustomerRequest = {
-        customer_name: formData.customer_name,
-        mobile: formData.mobile,
-        address: formData.address,
-        email: formData.email || undefined,
-        pan_number: formData.pan_number || undefined,
-        // Aadhaar can be sent if backend supports editing it. 
-        // According to requirements, keeping it editable if backend allows.
-        aadhaar_number: formData.aadhaar_number
+        first_name: formData.first_name,
+        last_name: formData.last_name,
+        address: formData.address || undefined
       };
       
       console.log("Update Customer Payload:", request);
       await updateCustomer(editingCustomerId, request);
-      toast.success('Customer updated successfully');
+      toast.success(t('messages.customerUpdatedSuccessfully'));
       setIsEditModalOpen(false);
       resetForm();
       fetchCustomers();
@@ -136,11 +124,8 @@ export function CustomerListPage() {
 
   const resetForm = () => {
     setFormData({
-      customer_name: '',
-      mobile: '',
-      email: '',
-      aadhaar_number: '',
-      pan_number: '',
+      first_name: '',
+      last_name: '',
       address: ''
     });
     setEditingCustomerId(null);
@@ -176,16 +161,16 @@ export function CustomerListPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+          <table className="w-full text-left text-sm whitespace-nowrap table-fixed">
             <thead className="bg-muted text-muted-foreground uppercase text-xs font-semibold">
               <tr>
-                <th className="px-6 py-3">{t('customers.customerCode')}</th>
-                <th className="px-6 py-3">{t('customers.customerName')}</th>
-                <th className="px-6 py-3">{t('customers.mobile')}</th>
-                <th className="px-6 py-3 text-right">{t('customers.loansCount')}</th>
-                <th className="px-6 py-3 text-right">{t('dashboard.totalOutstanding')} (₹)</th>
-                <th className="px-6 py-3 text-center">{t("customers.status")}</th>
-                <th className="px-6 py-3 text-right">{t('common.actions')}</th>
+                <th className="px-6 py-3 w-32">{t('customers.customerCode')}</th>
+                <th className="px-6 py-3 w-48">{t('customers.customerName')}</th>
+                <th className="px-6 py-3 w-28 text-right">{t('customers.loansCount')}</th>
+                <th className="px-6 py-3 w-28 text-right">{t('dashboard.activeLoans')}</th>
+                <th className="px-6 py-3 w-36 text-right">{t('dashboard.totalOutstanding')} (₹)</th>
+                <th className="px-6 py-3 w-48">{t('customers.address')}</th>
+                <th className="px-6 py-3 w-28 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -222,17 +207,16 @@ export function CustomerListPage() {
                   {filteredCustomers.map((customer) => (
                     <tr key={customer.customer_id} className="hover:bg-muted/50 transition-colors">
                       <td className="px-6 py-4 font-medium text-primary">{customer.customer_code}</td>
-                      <td className="px-6 py-4 text-foreground">{customer.customer_name}</td>
-                      <td className="px-6 py-4 text-foreground">{customer.mobile}</td>
+                      <td className="px-6 py-4 text-foreground">
+                        <TruncatedText text={customer.full_name || `${customer.first_name} ${customer.last_name}`} />
+                      </td>
                       <td className="px-6 py-4 text-right text-foreground">{customer.loan_count ?? 0}</td>
+                      <td className="px-6 py-4 text-right text-foreground">{customer.active_loan_count ?? 0}</td>
                       <td className="px-6 py-4 text-right font-medium text-amber-600">
                         {customer.total_outstanding != null ? formatCurrency(customer.total_outstanding) : '₹0'}
                       </td>
-                      <td className="px-6 py-4 text-center">
-                         {/* @ts-ignore - is_active is coming from real API now even if contract might miss it, wait we should update the contract! I'll assume is_active exists */}
-                        <span className={`px-2 py-1 text-xs rounded-full font-medium ${(customer as any).is_active === false ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                          {(customer as any).is_active === false ? t('customers.inactive') : t('customers.active')}
-                        </span>
+                      <td className="px-6 py-4 text-foreground">
+                        <TruncatedText text={customer.address || '-'} />
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2">
@@ -272,33 +256,19 @@ export function CustomerListPage() {
               </button>
             </div>
             <form onSubmit={isEditModalOpen ? handleEditSubmit : handleAddSubmit} className="p-6 space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">{t('customers.customerName')} <span className="text-rose-500">*</span></label>
-                <input required type="text" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.customer_name} onChange={e => setFormData({...formData, customer_name: e.target.value})} />
-              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('customers.mobile')} <span className="text-rose-500">*</span></label>
-                  <input required type="text" pattern="\d{10}" title="Must be exactly 10 digits" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.mobile} onChange={e => setFormData({...formData, mobile: e.target.value})} />
+                  <label className="text-sm font-medium">First Name <span className="text-rose-500">*</span></label>
+                  <input required maxLength={50} pattern="^[A-Za-z\s'\-]+$" title="Letters, spaces, apostrophe and hyphen only" type="text" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.first_name} onChange={e => setFormData({...formData, first_name: e.target.value})} />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('customers.email')} <span className="text-muted-foreground font-normal">({t('common.optional')})</span></label>
-                  <input type="email" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('customers.aadhaar')} <span className="text-rose-500">*</span></label>
-                  <input required type="text" pattern="\d{12}" title="Must be exactly 12 digits" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.aadhaar_number} onChange={e => setFormData({...formData, aadhaar_number: e.target.value})} />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('customers.pan')} <span className="text-muted-foreground font-normal">({t('common.optional')})</span></label>
-                  <input type="text" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.pan_number} onChange={e => setFormData({...formData, pan_number: e.target.value})} />
+                  <label className="text-sm font-medium">Last Name <span className="text-rose-500">*</span></label>
+                  <input required maxLength={50} pattern="^[A-Za-z\s'\-]+$" title="Letters, spaces, apostrophe and hyphen only" type="text" className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary" value={formData.last_name} onChange={e => setFormData({...formData, last_name: e.target.value})} />
                 </div>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">{t('customers.address')} <span className="text-rose-500">*</span></label>
-                <textarea required className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary min-h-[80px]" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
+                <label className="text-sm font-medium">{t('customers.address')} <span className="text-muted-foreground font-normal">({t('common.optional')})</span></label>
+                <textarea maxLength={500} className="w-full px-3 py-2 border border-input rounded-md focus:outline-none focus:ring-1 focus:ring-primary min-h-[80px]" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
               </div>
               <div className="pt-4 flex justify-end gap-3">
                 <button type="button" onClick={() => { setIsAddModalOpen(false); setIsEditModalOpen(false); }} className="px-4 py-2 border border-input rounded-md hover:bg-muted transition-colors">
@@ -316,11 +286,4 @@ export function CustomerListPage() {
   );
 }
 
-const Users = (props: any) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-    <circle cx="9" cy="7" r="4" />
-    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
-);
+

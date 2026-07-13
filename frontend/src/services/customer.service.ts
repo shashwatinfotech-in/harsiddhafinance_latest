@@ -22,15 +22,13 @@ export async function getCustomers(
   
   if (startDate) queryParams.append('start_date', startDate);
   if (endDate) queryParams.append('end_date', endDate);
+  if (search) queryParams.append('search_term', search);
   
   const customers = await apiRequest<CustomerResponse[]>(`/customers?${queryParams.toString()}`);
   
-  // Note: For now, frontend will handle the search filtering until backend implements it.
-  // The backend currently returns all requested items inside an ApiResponse `data` field (which apiRequest unpacks).
-  
   return { 
     customers, 
-    total: customers.length, // Ideally backend should return total count for pagination
+    total: customers.length, 
     page, 
     per_page: perPage 
   };

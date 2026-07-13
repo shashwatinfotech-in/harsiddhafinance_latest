@@ -6,7 +6,7 @@ import { getCustomers } from '@/services/customer.service';
 import type { DashboardStatsResponse, DashboardAlertsResponse, RecentActivityResponse } from '@/contracts/dashboard.contract';
 import type { DashboardSummaryResponse } from '@/contracts/loan.contract';
 import type { CustomerResponse } from '@/contracts/customer.contract';
-import { formatCurrency, getSelectedFYDates } from '@/utils/format';
+import { formatCurrency, getSelectedFYDates, getCustomerFullName } from '@/utils/format';
 import { Link } from 'react-router-dom';
 import { 
   PiggyBank, 
@@ -173,7 +173,7 @@ export function DashboardPage() {
                 <ul className="space-y-2">
                   {alerts?.loans_due_today.map(loan => (
                     <li key={loan.loan_id} className="flex justify-between items-center text-sm bg-white/50 p-2 rounded">
-                      <span><span className="font-medium">{loan.loan_number}</span> - {loan.customer_name}</span>
+                      <span><span className="font-medium">{loan.loan_number}</span> - {getCustomerFullName(loan)}</span>
                       <span className="font-bold">{formatCurrency(loan.due_amount)}</span>
                     </li>
                   ))}
@@ -189,7 +189,7 @@ export function DashboardPage() {
                 <ul className="space-y-2">
                   {alerts?.overdue_loans.map(loan => (
                     <li key={loan.loan_id} className="flex justify-between items-center text-sm bg-white/50 p-2 rounded">
-                      <span><span className="font-medium">{loan.loan_number}</span> - {loan.customer_name}</span>
+                      <span><span className="font-medium">{loan.loan_number}</span> - {getCustomerFullName(loan)}</span>
                       <span className="text-rose-600 font-bold">{loan.days_overdue} {t('dashboard.alerts.days')}</span>
                     </li>
                   ))}
@@ -215,7 +215,7 @@ export function DashboardPage() {
                 <ul className="space-y-2">
                   {alerts?.high_outstanding_customers.map(cust => (
                     <li key={cust.customer_id} className="flex justify-between items-center text-sm bg-white/50 p-2 rounded">
-                      <span className="font-medium">{cust.customer_name}</span>
+                      <span className="font-medium">{getCustomerFullName(cust)}</span>
                       <span className="font-bold text-amber-700">{formatCurrency(cust.total_outstanding)}</span>
                     </li>
                   ))}
@@ -232,7 +232,7 @@ export function DashboardPage() {
                   {alerts?.recent_comments.map((comment, i) => (
                     <li key={i} className="text-sm bg-white/50 p-2 rounded">
                       <div className="flex justify-between items-center mb-1">
-                        <span className="font-medium">{comment.customer_name}</span>
+                        <span className="font-medium">{getCustomerFullName(comment)}</span>
                         <span className="text-xs text-amber-700">{new Date(comment.date).toLocaleDateString()}</span>
                       </div>
                       <p className="text-amber-900 line-clamp-1">{comment.comment}</p>
@@ -270,7 +270,7 @@ export function DashboardPage() {
                   recent.recent_loans.slice(0, 5).map(loan => (
                     <tr key={loan.loan_id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 font-medium">{loan.loan_number}</td>
-                      <td className="px-4 py-2 truncate max-w-[100px]">{loan.customer_name}</td>
+                      <td className="px-4 py-2 truncate max-w-[100px]">{getCustomerFullName(loan)}</td>
                       <td className="px-4 py-2 text-right font-semibold text-indigo-600">{formatCurrency(loan.principal_amount)}</td>
                     </tr>
                   ))
@@ -305,7 +305,7 @@ export function DashboardPage() {
                   recent.recent_payments.slice(0, 5).map(payment => (
                     <tr key={payment.payment_id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 font-medium">{payment.loan_number}</td>
-                      <td className="px-4 py-2 truncate max-w-[100px]">{payment.customer_name}</td>
+                      <td className="px-4 py-2 truncate max-w-[100px]">{getCustomerFullName(payment)}</td>
                       <td className="px-4 py-2 text-right font-semibold text-emerald-600">{formatCurrency(payment.amount_paid)}</td>
                     </tr>
                   ))
@@ -332,7 +332,7 @@ export function DashboardPage() {
                 <tr>
                   <th className="px-4 py-2">{t("dashboard.tables.code")}</th>
                   <th className="px-4 py-2">{t("dashboard.tables.name")}</th>
-                  <th className="px-4 py-2">{t("dashboard.tables.mobile")}</th>
+                  <th className="px-4 py-2">{t("dashboard.tables.address", "Address")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -340,8 +340,8 @@ export function DashboardPage() {
                   liveRecentCustomers.map(cust => (
                     <tr key={cust.customer_id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 font-medium">{cust.customer_code}</td>
-                      <td className="px-4 py-2 truncate max-w-[120px]">{cust.customer_name}</td>
-                      <td className="px-4 py-2 text-muted-foreground">{cust.mobile}</td>
+                      <td className="px-4 py-2 truncate max-w-[120px]">{getCustomerFullName(cust)}</td>
+                      <td className="px-4 py-2 text-muted-foreground truncate max-w-[120px]">{cust.address || '—'}</td>
                     </tr>
                   ))
                 ) : (

@@ -5,6 +5,7 @@ from app.dependencies import get_db
 from app.schemas.loan import LoanCreate, LoanUpdate, LoanResponse, DashboardSummaryResponse
 from app.services import loan_service
 from app.services.auth_service import get_current_user
+from app.utils.date_validators import validate_transaction_date, validate_date_range
 
 router = APIRouter(
     prefix="/api/loans",
@@ -21,6 +22,7 @@ def create_loan(
     """
     Create a new loan. Status is automatically set to ACTIVE by the backend.
     """
+    validate_transaction_date(loan.loan_date)
     user_id = current_user.user_id
     created_loan = loan_service.create_loan(db, loan, user_id=user_id)
     return {
@@ -37,11 +39,23 @@ def get_dashboard_summary(
     """
     Get aggregated loan summary for the dashboard.
     """
-    summary = loan_service.get_dashboard_summary(db)
+    from app.services.kpi_service import get_global_kpi
+    kpi = get_global_kpi(db)
+    
+    # Map back to DashboardSummaryResponse shape for backward compatibility
     return {
         "success": True,
         "message": "Dashboard summary retrieved successfully",
-        "data": summary
+        "data": {
+            "active_loans": kpi["active_loans"],
+            "outstanding": kpi["total_outstanding"],
+            "interest_till_today": kpi["interest_till_today"],
+            "todays_interest": kpi["todays_interest"],
+            "loans_given_today": kpi["loans_given_today"],
+            "total_capital": kpi["total_capital"],
+            "available_capital": kpi["available_capital"],
+            "deployed_capital": kpi["capital_deployed"]
+        }
     }
 
 @router.get("", response_model=dict)
@@ -62,12 +76,13 @@ def get_loans(
     start_date_parsed = None
     end_date_parsed = None
     
+    from datetime import timezone
     if start_date:
         try:
             start_date_parsed = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
         except ValueError:
             try:
-                start_date_parsed = datetime.strptime(start_date, "%Y-%m-%d")
+                start_date_parsed = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
             except ValueError:
                 pass
                 
@@ -76,9 +91,11 @@ def get_loans(
             end_date_parsed = datetime.fromisoformat(end_date.replace("Z", "+00:00"))
         except ValueError:
             try:
-                end_date_parsed = datetime.strptime(end_date, "%Y-%m-%d")
+                end_date_parsed = datetime.strptime(end_date, "%Y-%m-%d").replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=timezone.utc)
             except ValueError:
                 pass
+
+    validate_date_range(start_date_parsed, end_date_parsed, allow_future=True)
 
     loans, total = loan_service.get_loans(
         db, skip=skip, limit=limit, start_date=start_date_parsed, end_date=end_date_parsed

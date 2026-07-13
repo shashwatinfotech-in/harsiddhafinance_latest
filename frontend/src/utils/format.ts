@@ -1,17 +1,65 @@
 import { format } from 'date-fns';
 
 /**
- * Format number as Indian Rupee (₹)
- * Example: 150000 -> "₹1,50,000"
+ * Format number as Indian Rupee (₹) with 2 decimal places.
+ * Example: 150000 -> "₹1,50,000.00"
  */
-export function formatCurrency(amount: number | undefined | null): string {
-  if (amount === undefined || amount === null) return '₹0';
+export function formatCurrency(amount: number | string | undefined | null): string {
+  if (amount === undefined || amount === null || amount === '') return '₹0.00';
+  const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+  if (isNaN(num)) return '₹0.00';
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount);
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
 }
+
+/**
+ * Build a customer's full name from an object that may have:
+ *   - full_name (precomputed by backend)
+ *   - first_name + last_name (new schema)
+ *   - customer_name (legacy field — avoid where possible)
+ *
+ * Rules:
+ *   Both first + last  →  "John Doe"
+ *   Only first         →  "John"
+ *   Only last          →  "Doe"
+ *   None               →  "Unknown"
+ *
+ * Never returns: "", "undefined undefined", "null null", or "--"
+ */
+export function getCustomerFullName(
+  entity: {
+    full_name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    customer_name?: string | null;
+  } | null | undefined
+): string {
+  if (!entity) return 'Unknown';
+
+  // Prefer precomputed full_name from backend
+  if (entity.full_name && entity.full_name.trim()) {
+    return entity.full_name.trim();
+  }
+
+  const first = (entity.first_name || '').trim();
+  const last  = (entity.last_name  || '').trim();
+
+  if (first && last) return `${first} ${last}`;
+  if (first) return first;
+  if (last)  return last;
+
+  // Legacy fallback
+  if (entity.customer_name && entity.customer_name.trim()) {
+    return entity.customer_name.trim();
+  }
+
+  return 'Unknown';
+}
+
 
 /**
  * Format date to standard Indian format (DD/MM/YYYY)
